@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo, useRef } from "react";
-import http from "../api";
+
 import { CalendarDays, Clock, Loader2 } from "lucide-react";
 import { fmtHour } from "@/pages/Agenda";
 
@@ -73,15 +73,11 @@ const HOUR_END = 24;
 const ROW_HEIGHT = 64; // Increased for a more spacious premium feel
 const HOUR_WIDTH = 120; // Slightly wider hour blocks for better readability
 
-export default function AgendaTimeline({ data, selectedStatus, selectedInsumos, selectedColaborador, searchNumero, servicos, onCardClick, onUnavailabilityClick, loading: parentLoading = false, exibirCancelados = false }) {
-  const [colaboradores, setColaboradores] = useState([]);
-  const [agendamentos, setAgendamentos] = useState([]);
-  const [indisponibilidades, setIndisponibilidades] = useState([]);
+export default function AgendaTimeline({ data, selectedStatus, selectedInsumos, selectedColaborador, searchNumero, servicos, onCardClick, onUnavailabilityClick, loading = false, exibirCancelados = false, colaboradores: equipe, agendamentos, indisponibilidades }) {
+  const colaboradores = useMemo(() => equipe.filter(c => c.ativo), [equipe]);
   const [now, setNow] = useState(new Date());
-  const [localLoading, setLocalLoading] = useState(true);
   const scrollContainerRef = useRef(null);
 
-  const loading = parentLoading || localLoading;
 
   const getInsumosStatus = (a) => {
     let hasRequired = false;
@@ -138,36 +134,6 @@ export default function AgendaTimeline({ data, selectedStatus, selectedInsumos, 
       return true;
     });
   }, [agendamentos, selectedStatus, selectedInsumos, selectedColaborador, searchNumero, servicos, exibirCancelados]);
-
-  useEffect(() => {
-    setLocalLoading(true);
-    http.get("/colaboradores")
-      .then((r) => setColaboradores(r.data.filter((c) => c.ativo)))
-      .finally(() => setLocalLoading(false));
-  }, []);
-
-  useEffect(() => {
-    setLocalLoading(true);
-    const params = {};
-    if (searchNumero && searchNumero.trim() !== "") {
-      params.numero = searchNumero.trim();
-      setIndisponibilidades([]);
-      http.get("/agendamentos", { params })
-        .then((r) => setAgendamentos(r.data || []))
-        .finally(() => setLocalLoading(false));
-    } else {
-      params.data = data;
-      Promise.all([
-        http.get("/agendamentos", { params }),
-        http.get("/colaboradores/indisponibilidade", { params: { data } })
-      ])
-        .then(([agRes, indispRes]) => {
-          setAgendamentos(agRes.data || []);
-          setIndisponibilidades(indispRes.data || []);
-        })
-        .finally(() => setLocalLoading(false));
-    }
-  }, [data, searchNumero]);
 
   // Track time in real-time
   useEffect(() => {
