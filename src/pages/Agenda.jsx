@@ -1,3 +1,5 @@
+import PageLoadState from "../components/PageLoadState";
+import usePageLoad from "../hooks/usePageLoad";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { FotosEditor, FotosAtendimento } from '../components/AtendimentoFotos';
 import http from "../api";
@@ -259,49 +261,6 @@ const DateTimePicker = ({ value, onChange, ariaLabel }) => {
   );
 };
 
-const AgendaCardSkeleton = () => (
-  <div className="agenda-card animate-pulse border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 rounded-xl flex items-center gap-4">
-    <div className="agenda-time flex flex-col items-center justify-center min-w-[64px] space-y-1">
-      <div className="h-6 w-10 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
-      <div className="h-3.5 w-12 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
-    </div>
-    <div className="agenda-content flex-1 space-y-2">
-      <div className="h-5 w-40 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
-      <div className="h-4 w-60 bg-zinc-150 dark:bg-zinc-800/80 rounded"></div>
-      <div className="h-3 w-32 bg-zinc-100 dark:bg-zinc-900 rounded"></div>
-    </div>
-    <div className="agenda-price text-right min-w-[120px] space-y-2">
-      <div className="h-5.5 w-16 bg-zinc-200 dark:bg-zinc-800 rounded ml-auto"></div>
-      <div className="h-5 w-20 bg-zinc-150 dark:bg-zinc-850 rounded-full ml-auto"></div>
-    </div>
-    <div className="agenda-actions flex items-center gap-2">
-      <div className="h-8 w-24 bg-zinc-150 dark:bg-zinc-800 rounded"></div>
-      <div className="h-8 w-8 bg-zinc-150 dark:bg-zinc-800 rounded-full"></div>
-      <div className="h-8 w-8 bg-zinc-150 dark:bg-zinc-800 rounded-full"></div>
-    </div>
-  </div>
-);
-
-const CalendarSkeleton = () => (
-  <div className="month-grid animate-pulse">
-    <div className="weekday-header">Dom</div>
-    <div className="weekday-header">Seg</div>
-    <div className="weekday-header">Ter</div>
-    <div className="weekday-header">Qua</div>
-    <div className="weekday-header">Qui</div>
-    <div className="weekday-header">Sex</div>
-    <div className="weekday-header">Sáb</div>
-    {Array.from({ length: 35 }).map((_, idx) => (
-      <div key={idx} className="month-day bg-zinc-50 dark:bg-zinc-950/50 min-h-[80px] rounded-lg border border-zinc-100 dark:border-zinc-800/80 p-2 flex flex-col justify-between">
-        <div className="h-4 w-6 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
-        {idx % 4 === 0 && (
-          <div className="h-5 w-16 bg-zinc-150 dark:bg-zinc-800 rounded mt-2"></div>
-        )}
-      </div>
-    ))}
-  </div>
-);
-
 const renderConflictMessage = (msg) => {
   if (!msg) return null;
   if (!msg.includes("Conflito de indisponibilidade")) {
@@ -388,8 +347,16 @@ export default function Agenda() {
   const [selectedIndisp, setSelectedIndisp] = useState(null);
   const [deleteConfirmOpenIndisp, setDeleteConfirmOpenIndisp] = useState(false);
   const [pendingDeleteIndispId, setPendingDeleteIndispId] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const isMounted = useRef(false);
+  const base = usePageLoad();
+  const loadingBase = base.pageLoading;
+  const [dayError, setDayError] = useState("");
+  const [monthError, setMonthError] = useState("");
+  const [loadingDay, setLoadingDay] = useState(true);
+  const [loadingMonth, setLoadingMonth] = useState(false);
+  const calendarOpen = view === "calendario";
+  const loading = loadingBase || (calendarOpen ? loadingMonth : loadingDay);
+  const dayRequest = useRef(0);
+  const monthRequest = useRef(0);
   const [clientes, setClientes] = useState([]);
   const [servicos, setServicos] = useState([]);
   const [configSistema, setConfigSistema] = useState(null);
@@ -1345,105 +1312,6 @@ export default function Agenda() {
     }
   };
 
-  const [now, setNow] = useState(new Date());
-  const timelineScrollRef = useRef(null);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(new Date());
-    }, 10000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const isSelectedDayToday = useMemo(() => {
-    const todayStr = toDateInput(new Date());
-    return data === todayStr;
-  }, [data]);
-
-  const HOUR_HEIGHT = 80;
-
-  const currentTimeTop = useMemo(() => {
-    if (!isSelectedDayToday) return 0;
-    const hrs = now.getHours();
-    const mins = now.getMinutes();
-    return ((hrs * 60 + mins) * HOUR_HEIGHT) / 60;
-  }, [now, isSelectedDayToday]);
-
-  // Auto scroll to current time on mount or day change
-  useEffect(() => {
-    if (timelineScrollRef.current) {
-      if (isSelectedDayToday) {
-        const hrs = new Date().getHours();
-        const scrollPos = Math.max(0, (hrs - 2) * HOUR_HEIGHT);
-        timelineScrollRef.current.scrollTop = scrollPos;
-      } else {
-        // Scroll to standard shift hours (e.g. 08:00)
-        timelineScrollRef.current.scrollTop = 8 * HOUR_HEIGHT;
-      }
-    }
-  }, [data, isSelectedDayToday]);
-
-  // Parse agendamentos to absolute visual blocks with overlap handling
-  const timelineBlocks = useMemo(() => {
-    const parsed = agendamentos.map((a) => {
-      const d = new Date(a.data_hora);
-      const startMin = d.getHours() * 60 + d.getMinutes();
-      // Calculate duration of the appointment
-      const dur = a.itens?.reduce((acc, item) => {
-        const s = servicos.find(x => x.id === item.servico_id);
-        return acc + (s?.duracao_minutos || 0);
-      }, 0) || 60;
-
-      return {
-        ...a,
-        startMin,
-        dur,
-        top: (startMin * HOUR_HEIGHT) / 60,
-        height: Math.max((dur * HOUR_HEIGHT) / 60, 48),
-      };
-    });
-
-    // Sort by start time to arrange overlapping columns
-    const sorted = [...parsed].sort((x, y) => x.startMin - y.startMin);
-
-    const cols = [];
-    sorted.forEach((event) => {
-      let colIndex = 0;
-      while (colIndex < cols.length) {
-        const lastInCol = cols[colIndex][cols[colIndex].length - 1];
-        if (lastInCol.startMin + lastInCol.dur <= event.startMin) {
-          break;
-        }
-        colIndex++;
-      }
-      if (!cols[colIndex]) {
-        cols[colIndex] = [];
-      }
-      cols[colIndex].push(event);
-      event.colIndex = colIndex;
-    });
-
-    // Add total column count to each event for width subdivision
-    sorted.forEach((event) => {
-      let colCount = 1;
-      cols.forEach((col, idx) => {
-        const overlaps = col.some((other) => {
-          if (other.id === event.id) return false;
-          return (
-            event.startMin < other.startMin + other.dur &&
-            event.startMin + event.dur > other.startMin
-          );
-        });
-        if (overlaps) {
-          colCount = Math.max(colCount, idx + 1);
-        }
-      });
-      event.colCount = Math.max(colCount, event.colIndex + 1);
-    });
-
-    return sorted;
-  }, [agendamentos, servicos]);
-
   const formatSelectedDate = (dateStr) => {
     if (!dateStr) return "";
     const parts = dateStr.split("-");
@@ -1452,23 +1320,31 @@ export default function Agenda() {
     return formatted.charAt(0).toUpperCase() + formatted.slice(1);
   };
 
-  const loadDay = (d, num = searchNumero) => {
-    const params = {};
-    if (num && num.trim() !== "") {
-      params.numero = num.trim();
-      setIndisponibilidades([]);
-      return http.get("/agendamentos", { params }).then((r) => setAgendamentos(r.data || []));
-    } else {
-      params.data = d;
-      const fetchAgend = http.get("/agendamentos", { params }).then((r) => setAgendamentos(r.data || []));
-      const fetchIndisp = http.get("/colaboradores/indisponibilidade", { params: { data: d } }).then((r) => setIndisponibilidades(r.data || []));
-      return Promise.all([fetchAgend, fetchIndisp]);
+  const loadDay = async (d, num = searchNumero) => {
+    const request = ++dayRequest.current;
+    const numero = num?.trim();
+    try {
+      const [appointments, unavailable] = await Promise.all([
+        http.get("/agendamentos", { params: numero ? { numero } : { data: d } }),
+        numero ? null : http.get("/colaboradores/indisponibilidade", { params: { data: d } })
+      ]);
+      if (request !== dayRequest.current) return;
+      setDayError("");
+      setAgendamentos(appointments.data || []);
+      setIndisponibilidades(unavailable?.data || []);
+    } catch {
+      if (request === dayRequest.current) setDayError("Não foi possível consultar os horários do dia.");
+    } finally {
+      if (request === dayRequest.current) setLoadingDay(false);
     }
   };
 
   const loadMonth = (y, m) => {
+    if (!calendarOpen) return;
+    const request = ++monthRequest.current;
     const ms = `${y}-${String(m).padStart(2, "0")}`;
     return http.get("/agendamentos", { params: { mes: ms } }).then((r) => {
+      if (request !== monthRequest.current) return;
       const map = {};
       const dados = r.data || [];
       dados.forEach((a) => {
@@ -1486,7 +1362,12 @@ export default function Agenda() {
           }
         }
       });
+      setMonthError("");
       setMonthEvents(map);
+    }).catch(() => {
+      if (request === monthRequest.current) setMonthError("Não foi possível carregar o calendário.");
+    }).finally(() => {
+      if (request === monthRequest.current) setLoadingMonth(false);
     });
   };
 
@@ -1496,40 +1377,50 @@ export default function Agenda() {
   };
 
   useEffect(() => {
-    setLoading(true);
-    Promise.all([
-      loadDay(data),
-      loadMonth(today.getFullYear(), today.getMonth() + 1),
-      loadSolicitacoes(),
-      http.get("/clientes").then((r) => setClientes(r.data || [])),
-      http.get("/servicos").then((r) => setServicos(r.data || [])),
-      http.get("/colaboradores").then((r) => setColaboradores(r.data || [])),
-      http.get("/categorias").then((r) => setCategorias(r.data || [])),
-      http.get("/produtos").then((r) => setProdutos(r.data || [])),
-      http.get("/configuracoes/empresa").then((r) => setEmpresa(r.data || null)).catch(() => {}),
-      http.get("/configuracoes/sistema").then((r) => setConfigSistema(r.data || null)).catch(() => {})
-    ]).finally(() => {
-      setLoading(false);
-      isMounted.current = true;
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!isMounted.current) return;
-    setLoading(true);
-    loadDay(data, searchNumero).finally(() => setLoading(false));
+    setLoadingDay(true);
+    setAgendamentos([]);
+    setIndisponibilidades([]);
+    loadDay(data, searchNumero);
   }, [data, searchNumero]);
 
   useEffect(() => {
-    if (!isMounted.current) return;
-    setLoading(true);
-    loadMonth(monthCursor.y, monthCursor.m).finally(() => setLoading(false));
-  }, [monthCursor]);
+    if (!calendarOpen) return;
+    setLoadingMonth(true);
+    setMonthEvents({});
+    loadMonth(monthCursor.y, monthCursor.m);
+  }, [calendarOpen, monthCursor]);
 
-  // Auto-refresh silencioso da agenda (atendimentos do dia, contagem do calendário e solicitações online)
+  const loadBase = () => base.runPageLoad(() => Promise.all([
+
+      http.get("/servicos").then((r) => setServicos(r.data || [])),
+      http.get("/colaboradores").then((r) => setColaboradores(r.data || [])),
+      http.get("/configuracoes/empresa").then((r) => setEmpresa(r.data || null)).catch(() => {}),
+      http.get("/configuracoes/sistema").then((r) => setConfigSistema(r.data || null)).catch(() => {})
+  ]));
+
+  useEffect(() => { loadBase(); }, []);
+
+  const [initialized, setInitialized] = useState(false);
+  const details = usePageLoad();
+  const loadDetails = () => details.runPageLoad(() => Promise.all([
+      http.get("/clientes").then((r) => setClientes(r.data || [])),
+      http.get("/categorias").then((r) => setCategorias(r.data || [])),
+      http.get("/produtos").then((r) => setProdutos(r.data || [])),
+  ]));
+
+  // Exibe a agenda antes de buscar os cadastros usados pelos diálogos.
   useEffect(() => {
-    if (!isMounted.current) return;
+    if (!loadingBase && !base.pageError && !loadingDay) setInitialized(true);
+  }, [loadingBase, base.pageError, loadingDay]);
 
+  useEffect(() => {
+    if (!initialized) return;
+    loadDetails();
+    loadSolicitacoes();
+  }, [initialized]);
+
+  useEffect(() => {
+    if (!initialized || loading || loadingDay) return;
     const silentRefresh = () => {
       if (document.visibilityState === "visible") {
         loadDay(data, searchNumero);
@@ -1552,7 +1443,7 @@ export default function Agenda() {
       window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleFocus);
     };
-  }, [data, searchNumero, monthCursor]);
+  }, [data, searchNumero, monthCursor, calendarOpen, loading, loadingDay, initialized]);
 
   useEffect(() => {
     if (openSenha) {
@@ -2138,6 +2029,19 @@ export default function Agenda() {
     return sum + (s?.duracao_minutos || 0);
   }, 0) || 0;
 
+  if (!initialized) return <div className="p-6"><PageLoadState loading={loadingBase || !base.pageError} error={base.pageError} onRetry={loadBase} /></div>;
+
+  const viewError = calendarOpen ? monthError : dayError;
+  const retryView = () => {
+    if (calendarOpen) {
+      setLoadingMonth(true);
+      loadMonth(monthCursor.y, monthCursor.m);
+    } else {
+      setLoadingDay(true);
+      loadDay(data, searchNumero);
+    }
+  };
+
   return (
     <div className="agenda-container w-full overflow-x-hidden">
       <PageHeader title="Agenda" />
@@ -2278,38 +2182,7 @@ export default function Agenda() {
         </div>
       )}
 
-      {loading ? (
-        view === "dia" ? (
-          <div className="space-y-2">
-            <AgendaCardSkeleton />
-            <AgendaCardSkeleton />
-            <AgendaCardSkeleton />
-          </div>
-        ) : view === "timeline" ? (
-          <AgendaTimeline
-            data={data}
-            selectedStatus={selectedStatus}
-            selectedInsumos={selectedInsumos}
-            selectedColaborador={selectedColaborador}
-            searchNumero={searchNumero}
-            servicos={servicos}
-            colaboradores={colaboradores}
-            onCardClick={openResumoModal}
-            onUnavailabilityClick={handleOpenDetailsIndisponibilidade}
-            loading={true}
-            exibirCancelados={exibirCancelados}
-          />
-        ) : (
-          <>
-            <div className="flex items-center gap-2 mb-4">
-              <Button size="sm" variant="outline" disabled><ChevronLeft className="w-4 h-4" /></Button>
-              <span className="text-sm font-semibold text-center min-w-[150px] text-zinc-400 dark:text-zinc-550">{new Date(monthCursor.y, monthCursor.m - 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</span>
-              <Button size="sm" variant="outline" disabled><ChevronRight className="w-4 h-4" /></Button>
-            </div>
-            <CalendarSkeleton />
-          </>
-        )
-      ) : view === "dia" ? (
+      {loading || viewError ? <PageLoadState loading={loading} error={loading ? "" : viewError} onRetry={retryView} /> : view === "dia" ? (
         <>
           {unifiedAgendaItems.length === 0 ? (
             <EmptyState title="Sem registros" description="Nenhum agendamento ou indisponibilidade correspondente aos filtros aplicados" />
@@ -2465,7 +2338,7 @@ export default function Agenda() {
           )}
         </>
       ) : view === "timeline" ? (
-        <AgendaTimeline data={data} selectedStatus={selectedStatus} selectedInsumos={selectedInsumos} selectedColaborador={selectedColaborador} searchNumero={searchNumero} servicos={servicos} colaboradores={colaboradores} onCardClick={openResumoModal} onUnavailabilityClick={handleOpenDetailsIndisponibilidade} loading={false} exibirCancelados={exibirCancelados} />
+        <AgendaTimeline agendamentos={agendamentos} indisponibilidades={indisponibilidades} data={data} selectedStatus={selectedStatus} selectedInsumos={selectedInsumos} selectedColaborador={selectedColaborador} searchNumero={searchNumero} servicos={servicos} colaboradores={colaboradores} onCardClick={openResumoModal} onUnavailabilityClick={handleOpenDetailsIndisponibilidade} loading={false} exibirCancelados={exibirCancelados} />
       ) : (
         <>
           <div className="flex items-center gap-2 mb-4">
@@ -2517,6 +2390,12 @@ export default function Agenda() {
       )}
 
       <Dialog open={open} onOpenChange={value => { if (!saveLock.current && !photosBusy) setOpen(value); }}>
+        {details.pageLoading || details.pageError ? (
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle className="sr-only">Dados do atendimento</DialogTitle>
+            <PageLoadState loading={details.pageLoading} error={details.pageError} onRetry={loadDetails} />
+          </DialogContent>
+        ) : open && (
         <DialogContent className="w-[calc(100%-1rem)] max-w-[1100px] max-h-[94dvh] sm:max-h-[90dvh] flex flex-col gap-0 p-0 overflow-hidden rounded-2xl bg-white text-zinc-800 dark:text-zinc-100 dark:[color-scheme:dark] dark:[&_label]:text-zinc-200 dark:[&_input]:border-zinc-600 dark:[&_textarea]:border-zinc-600 dark:[&_button[role=combobox]]:border-zinc-600 dark:bg-zinc-900 dark:border-zinc-800 [&_input]:min-w-0 [&_input]:max-w-full [&_input]:min-h-11 max-sm:[&_input]:text-base [&_button]:min-h-11" aria-describedby="dialog-agendamento">
           <DialogHeader className="shrink-0 border-b border-zinc-100 dark:border-zinc-800 px-5 sm:px-8 py-5 text-left pr-10">
             <span className="text-[10px] uppercase tracking-[0.18em] font-semibold text-[#648775] dark:text-[#B8D6C7]">Agenda • Atendimento</span>
@@ -2704,6 +2583,7 @@ export default function Agenda() {
             <Button data-testid="save-ag-btn" disabled={savingAppointment || photosBusy} onClick={save} className="bg-[#456957] hover:bg-[#365443] text-white px-4 sm:px-6">{savingAppointment ? 'Salvando…' : form?.id ? "Salvar alterações" : "Criar agendamento"}</Button>
           </div>
         </DialogContent>
+        )}
       </Dialog>
 
       {/* Modal de Solicitações Online */}
@@ -3065,6 +2945,12 @@ export default function Agenda() {
       </Dialog>
 
       <Dialog open={openResumo} onOpenChange={setOpenResumo}>
+        {details.pageLoading || details.pageError ? (
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle className="sr-only">Dados do atendimento</DialogTitle>
+            <PageLoadState loading={details.pageLoading} error={details.pageError} onRetry={loadDetails} />
+          </DialogContent>
+        ) : openResumo && (
         <DialogContent className="w-[calc(100%-1rem)] max-w-[1100px] h-[94dvh] sm:h-[90dvh] max-h-[94dvh] sm:max-h-[90dvh] flex flex-col gap-0 p-0 overflow-hidden rounded-2xl bg-white text-zinc-800 dark:text-zinc-100 dark:[color-scheme:dark] dark:[&_label]:text-zinc-200 dark:[&_input]:border-zinc-600 dark:[&_textarea]:border-zinc-600 dark:[&_button[role=combobox]]:border-zinc-600 dark:bg-zinc-900 dark:border-zinc-800 [&_button]:min-h-11 [&_textarea]:text-base sm:[&_textarea]:text-sm" aria-describedby="dialog-resumo">
           <DialogHeader className="shrink-0 border-b border-zinc-100 dark:border-zinc-800 px-4 sm:px-8 py-3 sm:py-5 text-left pr-12">
             <span className="text-[10px] uppercase tracking-[0.18em] font-semibold text-[#648775] dark:text-[#B8D6C7]">Agenda • Visão geral</span>
@@ -3342,6 +3228,7 @@ export default function Agenda() {
             )}
           </div>
         </DialogContent>
+        )}
       </Dialog>
       {/* Dialog para informar profissionais ausentes ao concluir status */}
       <Dialog open={profsDialogOpen} onOpenChange={setProfsDialogOpen}>

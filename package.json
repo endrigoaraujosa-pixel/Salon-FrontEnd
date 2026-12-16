@@ -1,7 +1,7 @@
 {
   "name": "frontend",
-  "version": "0.1.8",
-  "releaseBuild": "20261123-1409",
+  "version": "0.1.9",
+  "releaseBuild": "20261215-2336",
   "private": true,
   "dependencies": {
     "@hookform/resolvers": "^5.0.1",
