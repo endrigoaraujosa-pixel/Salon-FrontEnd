@@ -1,4 +1,5 @@
 import '../styles/mobile-records.css';
+import { agruparFaturamentoMensal, filtrarFaturamento, mesesDoPeriodo } from "../lib/faturamentoMensal.mjs";
 import PageLoadState from "../components/PageLoadState";
 import React, { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -46,6 +47,10 @@ const formatReportQuantidade = (qtd, item) => {
 
 const todayStr = getAgendaTodayDate;
 const firstDayMonth = getAgendaMonthStart;
+const nomeMes = (chave) => {
+  const [ano, mes] = chave.split("-");
+  return ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"][Number(mes) - 1] + "/" + ano;
+};
 const getDaysAgoStr = getAgendaDaysAgo;
 const getStartOfWeekStr = getAgendaWeekStart;
 const shiftDateByMonths = (value, months) => {
@@ -142,6 +147,15 @@ const REPORTS_LIST = [
     id: "faturamento_diario",
     title: "Faturamento Diário",
     description: "Resumo por dia da agenda com clientes atendidos, valores de serviços e produtos e ticket médio.",
+    icon: Calendar,
+    category: "Vendas",
+    badgeColor: "bg-amber-50 text-amber-700 border-amber-250 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800/40",
+    iconColor: "text-amber-500"
+  },
+  {
+    id: "faturamento_mensal",
+    title: "Faturamento Mensal",
+    description: "Compare mês a mês a frequência, as receitas de serviços e produtos e o ticket médio.",
     icon: Calendar,
     category: "Vendas",
     badgeColor: "bg-amber-50 text-amber-700 border-amber-250 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800/40",
@@ -330,7 +344,7 @@ const getReportPermKey = (tab) => {
   if (tab === "caixa") return "relatorios.caixa";
   if (tab === "cartoes") return "relatorios.cartoes";
   if (tab === "produtos" || tab === "servicos") return "relatorios.vendas";
-  if (tab === "faturamento_diario" || tab === "comparativo_desempenho") return "relatorios.vendas";
+  if (tab === "faturamento_diario" || tab === "faturamento_mensal" || tab === "comparativo_desempenho") return "relatorios.vendas";
   if (tab === "agendamentos_cancelados") return "relatorios.cancelados";
   if (["resultado_consolidado", "rentabilidade_servicos", "rentabilidade_produtos", "analitico_vendas"].includes(tab)) return "relatorios.operacional";
   if (tab.startsWith("estoque")) return "relatorios.estoque";
@@ -340,9 +354,18 @@ const getReportPermKey = (tab) => {
 export default function Relatorios() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
-  const [from, setFrom] = useState(firstDayMonth());
-  const [to, setTo] = useState(todayStr());
   const [tab, setTab] = useState("dre");
+  const mensal = tab === "faturamento_mensal";
+  const inicioPadrao = useState(firstDayMonth);
+  const fimPadrao = useState(todayStr);
+  const inicioMensal = useState(() => todayStr().slice(0, 4) + "-01-01");
+  const fimMensal = useState(todayStr);
+  const [meses, setMeses] = useState([]);
+  const [from, alterarInicio] = mensal ? inicioMensal : inicioPadrao;
+  const [to, alterarFim] = mensal ? fimMensal : fimPadrao;
+  const setFrom = (valor) => { alterarInicio(valor); if (mensal) setMeses([]); };
+  const setTo = (valor) => { alterarFim(valor); if (mensal) setMeses([]); };
+  const opcoesMes = React.useMemo(() => mensal ? mesesDoPeriodo(from, to) : [], [mensal, from, to]);
   const [dre, setDre] = useState(null);
   const [caixa, setCaixa] = useState(null);
   const [produtos, setProdutos] = useState(null);
@@ -350,6 +373,10 @@ export default function Relatorios() {
   const [cartoes, setCartoes] = useState(null);
   const [cancelados, setCancelados] = useState(null);
   const [faturamentoDiario, setFaturamentoDiario] = useState(null);
+  const linhasFaturamento = React.useMemo(() => {
+    const dias = faturamentoDiario?.dias || [];
+    return mensal ? agruparFaturamentoMensal(dias) : dias;
+  }, [mensal, faturamentoDiario]);
   const [comparativoDesempenho, setComparativoDesempenho] = useState(null);
   const [comparativoAtualInicio, setComparativoAtualInicio] = useState(firstDayMonth);
   const [comparativoAtualFim, setComparativoAtualFim] = useState(todayStr);
@@ -753,14 +780,14 @@ export default function Relatorios() {
           setCancelados([]);
         });
     }
-    if (tab === "faturamento_diario") {
+    if (tab === "faturamento_diario" || mensal) {
       promise = http.get("/relatorios/faturamento-diario", { params })
-        .then((r) => setFaturamentoDiario(r.data))
+        .then((r) => setFaturamentoDiario(mensal ? filtrarFaturamento(r.data, meses) : r.data))
         .catch((err) => {
           setReportError("Não foi possível carregar o relatório. Tente novamente.");
-          console.error("Faturamento diário error:", err);
-          if (err.response?.status === 403) toast.error("Acesso negado: Você não tem permissão para visualizar o relatório de faturamento diário.");
-          else toast.error("Erro ao carregar o relatório de faturamento diário.");
+          console.error("Erro no faturamento:", err);
+          if (err.response?.status === 403) toast.error("Acesso negado: Você não tem permissão para visualizar o relatório de faturamento.");
+          else toast.error("Erro ao carregar o relatório de faturamento.");
           setFaturamentoDiario({ dias: [], totais: { frequencia: 0, valor_servicos: 0, valor_produtos: 0, total: 0, media: 0 } });
         });
     }
@@ -1446,6 +1473,7 @@ export default function Relatorios() {
   };
 
   const handleGenerate = () => {
+    if (mensal && !opcoesMes.length) return toast.error("Informe um período válido.");
     const nextProdutosPage = tab === "produtos" ? 1 : produtosPage;
     if (tab === "produtos") {
       setProdutosPage(1);
@@ -1454,6 +1482,7 @@ export default function Relatorios() {
     setMobileFiltersOpen(false);
     setEstoquePage(1);
     setGeneratedFilters({
+      meses: mensal ? meses : [],
       from, to, colaboradorId, filterCaixaRecebedor, filterCaixaForma, filterCaixaOrigem, filterCaixaCliente, filterCaixaStatus,
       filterColaborador, filterProduto, filterCategoria, filterFormaPagamento, filterCliente, filterStatus,
       filterColaboradorServico, filterServico, filterFormaPagamentoServico, filterClienteServico, filterStatusServico,
@@ -1473,6 +1502,7 @@ export default function Relatorios() {
   };
 
   const hasChanges = generatedFilters && (
+    (mensal && generatedFilters.meses?.join() !== meses.join()) ||
     generatedFilters.from !== from ||
     generatedFilters.to !== to ||
     (tab === "caixa" && (
@@ -2929,7 +2959,10 @@ export default function Relatorios() {
                 <p><strong>Período anterior:</strong> {formatAgendaDate(generatedFilters?.comparativoAnteriorInicio || comparativoAnteriorInicio)} a {formatAgendaDate(generatedFilters?.comparativoAnteriorFim || comparativoAnteriorFim)}</p>
               </>
             ) : (
-              <p><strong>Período:</strong> {formatAgendaDate(generatedFilters?.from || from)} a {formatAgendaDate(generatedFilters?.to || to)}</p>
+              <>
+                <p><strong>Período:</strong> {formatAgendaDate(generatedFilters?.from || from)} a {formatAgendaDate(generatedFilters?.to || to)}</p>
+                {mensal && generatedFilters?.meses?.length > 0 && <p>Meses selecionados: {generatedFilters.meses.map(nomeMes).join(", ")}</p>}
+              </>
             )}
             <p><strong>Emitido:</strong> {formatAgendaDateTime(new Date())}</p>
             {user?.name && <p><strong>Responsável:</strong> {user.name}</p>}
@@ -3141,6 +3174,24 @@ export default function Relatorios() {
                     <Label className="text-[10px] sm:text-xs uppercase font-bold text-zinc-450 tracking-wider">Atalhos de Período</Label>
                     <PresetButtons onPick={(a, b) => { setFrom(a); setTo(b); }} />
                   </div>
+                  {mensal && opcoesMes.length > 1 && (
+                    <div className="col-span-full space-y-2">
+                      <Label className="text-xs uppercase font-bold text-zinc-500 tracking-wider">Meses do período</Label>
+                      <div role="group" aria-label="Meses do período" className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
+                        {["", ...opcoesMes].map((mes) => {
+                          const ativo = mes ? meses.includes(mes) : !meses.length;
+                          return (
+                            <Button key={mes || "todos"} type="button" variant="outline" size="sm" aria-pressed={ativo}
+                              className={"h-9 px-3 text-xs " + (ativo ? "bg-[#456957] border-[#456957] text-white hover:bg-[#365443] hover:text-white dark:bg-[#456957]" : "")}
+                              onClick={() => setMeses(atual => !mes ? [] : atual.includes(mes) ? atual.filter(m => m !== mes) : [...atual, mes].sort())}>
+                              {mes ? nomeMes(mes) : "Todos"}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400">Selecione um ou mais meses. Ao mudar o período, todos voltam a ser incluídos.</p>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -3710,7 +3761,7 @@ export default function Relatorios() {
                 Gerar Consulta
               </Button>
             </div>
-          ) : reportError ? <PageLoadState error={reportError} onRetry={() => reload()} /> : loadingReport ? (
+          ) : reportError ? <PageLoadState error={reportError} onRetry={mensal ? handleGenerate : () => reload()} /> : loadingReport ? (
             <div className="text-zinc-400 p-12 text-center bg-white border border-zinc-200 rounded-xl shadow-sm no-print">
               <div className="flex justify-center mb-3">
                 <span className="w-8 h-8 border-4 border-[#84A59D] border-t-transparent rounded-full animate-spin"></span>
@@ -4240,12 +4291,12 @@ export default function Relatorios() {
           {renderComparativoReport()}
         </TabsContent>
 
-        <TabsContent value="faturamento_diario">
+        <TabsContent value={mensal ? "faturamento_mensal" : "faturamento_diario"}>
           <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-sm overflow-hidden print-full-width">
             <div className="flex items-center justify-between gap-3 p-4 sm:p-5 border-b border-zinc-100 dark:border-zinc-800">
               <div>
-                <h2 className="font-semibold text-zinc-800 dark:text-zinc-100">Resumo por dia</h2>
-                <p className="text-xs text-zinc-500 mt-1">Frequência conta clientes distintos com atendimento concluído no dia.</p>
+                <h2 className="font-semibold text-zinc-800 dark:text-zinc-100">{mensal ? "Resumo por mês" : "Resumo por dia"}</h2>
+                <p className="text-xs text-zinc-500 mt-1">{mensal ? "A frequência soma os clientes distintos de cada dia. A média divide o total pela frequência. Apenas as datas selecionadas entram no cálculo." : "Frequência conta clientes distintos com atendimento concluído no dia."}</p>
               </div>
               <Button onClick={() => window.print()} variant="outline" size="sm" className="h-8 text-xs no-print"><Printer className="w-4 h-4 mr-1.5" /> Exportar PDF</Button>
             </div>
@@ -4253,8 +4304,8 @@ export default function Relatorios() {
               <table className="mobile-record-table w-full text-sm">
                 <thead className="bg-[#DCE8EB] dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200">
                   <tr>
-                    <th className="px-4 py-3 text-left font-semibold">Data</th>
-                    <th className="px-4 py-3 text-left font-semibold">Dia</th>
+                    <th className="px-4 py-3 text-left font-semibold">{mensal ? "Mês" : "Data"}</th>
+                    <th className="px-4 py-3 text-left font-semibold">{mensal ? "Ano" : "Dia"}</th>
                     <th className="px-4 py-3 text-right font-semibold">Frequência</th>
                     <th className="px-4 py-3 text-right font-semibold">Serviços</th>
                     <th className="px-4 py-3 text-right font-semibold">Produtos</th>
@@ -4263,12 +4314,12 @@ export default function Relatorios() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
-                  {(faturamentoDiario?.dias || []).map((dia) => {
+                  {linhasFaturamento.map((dia) => {
                     const date = new Date(`${dia.data}T12:00:00Z`);
-                    const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "America/Recife" }).format(date);
+                    const periodo = date.toLocaleDateString("pt-BR", mensal ? { month: "long", timeZone: "America/Recife" } : { weekday: "long", timeZone: "America/Recife" });
                     return <tr key={dia.data} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
-                      <td data-label="Data" className="px-4 py-2.5 whitespace-nowrap">{formatAgendaDate(dia.data)}</td>
-                      <td data-label="Dia" className="px-4 py-2.5 capitalize">{weekday}</td>
+                      <td data-label={mensal ? "Mês" : "Data"} className="px-4 py-2.5 whitespace-nowrap capitalize">{mensal ? periodo : formatAgendaDate(dia.data)}</td>
+                      <td data-label={mensal ? "Ano" : "Dia"} className="px-4 py-2.5 capitalize">{mensal ? dia.data.slice(0, 4) : periodo}</td>
                       <td data-label="Frequência" className="px-4 py-2.5 text-right tabular-nums">{dia.frequencia}</td>
                       <td data-label="Serviços" className="px-4 py-2.5 text-right font-mono whitespace-nowrap">{fmtBRL(dia.valor_servicos)}</td>
                       <td data-label="Produtos" className="px-4 py-2.5 text-right font-mono whitespace-nowrap">{fmtBRL(dia.valor_produtos)}</td>
@@ -6916,6 +6967,18 @@ const renderHelpContent = (reportId) => {
           </HelpSection>
           <HelpSection title="Taxa de conversão">
             <p>É uma taxa operacional calculada como operações concluídas/pagas dividido por operações não canceladas registradas. O sistema não possui dados de leads ou visitantes, portanto ela não representa conversão comercial de marketing.</p>
+          </HelpSection>
+        </div>
+      );
+    case "faturamento_mensal":
+      return (
+        <div className="space-y-4 py-2 text-zinc-700 dark:text-zinc-300">
+          <HelpSection title="Objetivo do Relatório">
+            <p>Compare serviços concluídos e vendas de produtos por mês. O primeiro e o último mês incluem somente os dias do período escolhido.</p>
+          </HelpSection>
+          <HelpSection title="Como é calculado">
+            <p>Cada cliente conta uma vez por dia com atendimento concluído. Se voltar em outro dia, conta novamente.</p>
+            <p>O total soma serviços e produtos. A média divide o total pela frequência do mês ou do período. Sem frequência, a média é zero.</p>
           </HelpSection>
         </div>
       );
