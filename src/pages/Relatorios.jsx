@@ -218,15 +218,11 @@ export default function Relatorios() {
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState("dre");
   const mensal = tab === "faturamento_mensal";
-  const inicioPadrao = useState(firstDayMonth);
-  const fimPadrao = useState(todayStr);
-  const inicioMensal = useState(() => todayStr().slice(0, 4) + "-01-01");
-  const fimMensal = useState(todayStr);
+  const [from, setFromState] = useState(firstDayMonth);
+  const [to, setToState] = useState(todayStr);
   const [meses, setMeses] = useState([]);
-  const [from, alterarInicio] = mensal ? inicioMensal : inicioPadrao;
-  const [to, alterarFim] = mensal ? fimMensal : fimPadrao;
-  const setFrom = (valor) => { alterarInicio(valor); if (mensal) setMeses([]); };
-  const setTo = (valor) => { alterarFim(valor); if (mensal) setMeses([]); };
+  const setFrom = (valor) => { setFromState(valor); if (mensal) setMeses([]); };
+  const setTo = (valor) => { setToState(valor); if (mensal) setMeses([]); };
   const opcoesMes = React.useMemo(() => mensal ? mesesDoPeriodo(from, to) : [], [mensal, from, to]);
   const [dre, setDre] = useState(null);
   const [caixa, setCaixa] = useState(null);
@@ -310,7 +306,6 @@ export default function Relatorios() {
   const [searchOperVenda, setSearchOperVenda] = useState("");
 
   const [dreDetailsOpen, setDreDetailsOpen] = useState(false);
-  const [hasInitializedCaixa, setHasInitializedCaixa] = useState(false);
   const [detailsForma, setDetailsForma] = useState(null);
   const [detailsSearchQuery, setDetailsSearchQuery] = useState("");
   
@@ -494,13 +489,19 @@ export default function Relatorios() {
     };
   }, [selectedReport, filterAttempt]);
 
+  // Reinicia o filtro de data para o padrão (1º dia do mês até hoje) ao acessar qualquer relatório.
   useEffect(() => {
-    if (tab === "caixa" && !hasInitializedCaixa) {
-      setFrom(todayStr());
-      setTo(todayStr());
-      setHasInitializedCaixa(true);
-    }
-  }, [tab, hasInitializedCaixa]);
+    if (!selectedReport) return;
+    const start = firstDayMonth();
+    const end = todayStr();
+    setFromState(start);
+    setToState(end);
+    setMeses([]);
+    setComparativoAtualInicio(start);
+    setComparativoAtualFim(end);
+    setComparativoAnteriorInicio(shiftDateByMonths(start, -1));
+    setComparativoAnteriorFim(shiftDateByMonths(end, -1));
+  }, [selectedReport]);
 
   // Somente a consulta mais recente pode atualizar os dados e o indicador de carga.
   const requestReport = async (path, params, onSuccess, onFailure) => {
