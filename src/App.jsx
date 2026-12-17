@@ -1,3 +1,4 @@
+import { hasReports } from "./lib/reportAccess";
 import React from "react";
 import "./App.css";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
@@ -63,6 +64,7 @@ const PermissionRoute = ({ children, permission }) => {
   if (!user) return <Navigate to="/login" replace />;
   if (user.role === "admin") return children;
   
+  if (permission === "relatorios") return hasReports(user) ? children : <Navigate to="/" replace />;
   const perfil = user.perfil;
   if (!perfil || !perfil.permissoes) {
     return <Navigate to="/" replace />;

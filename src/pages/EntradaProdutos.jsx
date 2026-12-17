@@ -1,3 +1,5 @@
+import { canViewReport } from "../lib/reportAccess";
+import { useAuth } from "../auth";
 import React, { useState, useEffect } from "react";
 import http from "../api";
 import { PageHeader } from "../components/Page";
@@ -21,6 +23,7 @@ const getTodayDateString = () => new Date().toLocaleDateString('en-CA');
 
 export default function EntradaProdutos() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [produtos, setProdutos] = useState([]);
   const [fornecedores, setFornecedores] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -249,20 +252,20 @@ export default function EntradaProdutos() {
         title="Entrada de Produtos" 
         action={
           <div className="flex items-center gap-2">
-            <Button 
+            {canViewReport(user, "estoque_variacao_preco") && (<Button
               variant="outline" 
               onClick={() => navigate("/relatorios?tab=estoque_variacao_preco")} 
               className="flex items-center gap-1.5 border-zinc-250 dark:border-zinc-850 text-amber-700 dark:text-amber-400 bg-amber-50/50 dark:bg-amber-950/20 hover:bg-amber-100"
             >
               <TrendingUp className="w-4 h-4 text-amber-600" /> Variação de Preços
-            </Button>
-            <Button 
+            </Button>)}
+            {canViewReport(user, "estoque_entradas") && (<Button
               variant="outline" 
               onClick={() => navigate("/relatorios?tab=estoque_entradas")} 
               className="flex items-center gap-1.5 border-zinc-250 dark:border-zinc-850 text-emerald-700 dark:text-emerald-400 bg-emerald-50/50 dark:bg-emerald-950/20 hover:bg-emerald-100"
             >
               <FileText className="w-4 h-4 text-emerald-600" /> Relatório de Entradas
-            </Button>
+            </Button>)}
             <Button 
               variant="outline" 
               onClick={() => navigate("/estoque")} 

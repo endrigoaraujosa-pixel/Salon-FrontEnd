@@ -1,3 +1,4 @@
+import { hasReports } from "../lib/reportAccess";
 import React from "react";
 import { NavLink, useNavigate, Outlet } from "react-router-dom";
 import { useAuth } from "../auth";
@@ -117,6 +118,7 @@ export default function Layout() {
       if (!perfil || !perfil.permissoes) return false;
       
       const key = n.permKey;
+      if (key === "relatorios") return hasReports(user);
       
       // Chave exata
       if (perfil.permissoes[key] === true) return true;
