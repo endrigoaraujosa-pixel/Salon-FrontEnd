@@ -2877,11 +2877,10 @@ export default function Relatorios() {
                 <p><strong>Período atual:</strong> {formatAgendaDate(generatedFilters?.comparativoAtualInicio || comparativoAtualInicio)} a {formatAgendaDate(generatedFilters?.comparativoAtualFim || comparativoAtualFim)}</p>
                 <p><strong>Período anterior:</strong> {formatAgendaDate(generatedFilters?.comparativoAnteriorInicio || comparativoAnteriorInicio)} a {formatAgendaDate(generatedFilters?.comparativoAnteriorFim || comparativoAnteriorFim)}</p>
               </>
+            ) : mensal ? (
+              <p><strong>Meses:</strong> {generatedFilters?.meses?.length ? generatedFilters.meses.map(nomeMes).join(", ") : `Todos os meses (${(generatedFilters?.from || from).slice(0, 4)})`}</p>
             ) : (
-              <>
-                <p><strong>Período:</strong> {formatAgendaDate(generatedFilters?.from || from)} a {formatAgendaDate(generatedFilters?.to || to)}</p>
-                {mensal && generatedFilters?.meses?.length > 0 && <p>Meses selecionados: {generatedFilters.meses.map(nomeMes).join(", ")}</p>}
-              </>
+              <p><strong>Período:</strong> {formatAgendaDate(generatedFilters?.from || from)} a {formatAgendaDate(generatedFilters?.to || to)}</p>
             )}
             <p><strong>Emitido:</strong> {formatAgendaDateTime(new Date())}</p>
             {user?.name && <p><strong>Responsável:</strong> {user.name}</p>}
@@ -3016,7 +3015,9 @@ export default function Relatorios() {
                   <span className="text-[11px] font-normal text-zinc-500 dark:text-zinc-400 ml-1.5 truncate max-w-[160px] sm:max-w-none">
                     {tab === "comparativo_desempenho"
                       ? `(${formatAgendaDate(comparativoAtualInicio)}–${formatAgendaDate(comparativoAtualFim)} vs ${formatAgendaDate(comparativoAnteriorInicio)}–${formatAgendaDate(comparativoAnteriorFim)})`
-                      : `(${from ? formatAgendaDate(from) : "-"} a ${to ? formatAgendaDate(to) : "-"})`}
+                      : mensal
+                        ? `(${meses.length ? meses.map(nomeMes).join(", ") : "Todos os meses"})`
+                        : `(${from ? formatAgendaDate(from) : "-"} a ${to ? formatAgendaDate(to) : "-"})`}
                   </span>
                 )}
               </div>
@@ -3075,6 +3076,23 @@ export default function Relatorios() {
                     </div>
                   </div>
                 </div>
+              ) : mensal ? (
+                <div className="space-y-2">
+                  <Label className="text-xs uppercase font-bold text-zinc-500 tracking-wider">Meses</Label>
+                  <div role="group" aria-label="Meses" className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
+                    {["", ...opcoesMes].map((mes) => {
+                      const ativo = mes ? meses.includes(mes) : !meses.length;
+                      return (
+                        <Button key={mes || "todos"} type="button" variant="outline" size="sm" aria-pressed={ativo}
+                          className={"h-9 px-3 text-xs " + (ativo ? "bg-[#456957] border-[#456957] text-white hover:bg-[#365443] hover:text-white dark:bg-[#456957]" : "")}
+                          onClick={() => setMeses(atual => !mes ? [] : atual.includes(mes) ? atual.filter(m => m !== mes) : [...atual, mes].sort())}>
+                          {mes ? nomeMes(mes) : "Todos"}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">Selecione um ou mais meses, ou deixe em Todos para exibir todo o ano.</p>
+                </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
                   <div>
@@ -3089,24 +3107,6 @@ export default function Relatorios() {
                     <Label className="text-[10px] sm:text-xs uppercase font-bold text-zinc-450 tracking-wider">Atalhos de Período</Label>
                     <PresetButtons onPick={(a, b) => { setFrom(a); setTo(b); }} />
                   </div>
-                  {mensal && opcoesMes.length > 1 && (
-                    <div className="col-span-full space-y-2">
-                      <Label className="text-xs uppercase font-bold text-zinc-500 tracking-wider">Meses do período</Label>
-                      <div role="group" aria-label="Meses do período" className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
-                        {["", ...opcoesMes].map((mes) => {
-                          const ativo = mes ? meses.includes(mes) : !meses.length;
-                          return (
-                            <Button key={mes || "todos"} type="button" variant="outline" size="sm" aria-pressed={ativo}
-                              className={"h-9 px-3 text-xs " + (ativo ? "bg-[#456957] border-[#456957] text-white hover:bg-[#365443] hover:text-white dark:bg-[#456957]" : "")}
-                              onClick={() => setMeses(atual => !mes ? [] : atual.includes(mes) ? atual.filter(m => m !== mes) : [...atual, mes].sort())}>
-                              {mes ? nomeMes(mes) : "Todos"}
-                            </Button>
-                          );
-                        })}
-                      </div>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400">Selecione um ou mais meses. Ao mudar o período, todos voltam a ser incluídos.</p>
-                    </div>
-                  )}
                 </div>
               )}
 
