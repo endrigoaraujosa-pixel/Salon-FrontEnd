@@ -1,3 +1,4 @@
+import { REPORTS_LIST, canViewReport } from "../lib/reportAccess";
 import '../styles/mobile-records.css';
 import { agruparFaturamentoMensal, filtrarFaturamento, mesesDoPeriodo } from "../lib/faturamentoMensal.mjs";
 import PageLoadState from "../components/PageLoadState";
@@ -6,7 +7,7 @@ import { useSearchParams } from "react-router-dom";
 import http from "../api";
 import { useAuth } from "../auth";
 import { toast } from "../components/ui/sonner";
-import { formatAgendaDate, formatAgendaDateTime, getAgendaTodayDate, getAgendaMonthStart, getAgendaDaysAgo, getAgendaWeekStart } from "../lib/date.js";
+import { AGENDA_TIME_ZONE, formatAgendaDate, formatAgendaDateTime, getAgendaTodayDate, getAgendaMonthStart, getAgendaDaysAgo, getAgendaWeekStart } from "../lib/date.js";
 import { PageHeader } from "../components/Page";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -97,259 +98,10 @@ const PresetButtons = ({ onPick }) => {
   );
 };
 
-const REPORTS_LIST = [
-  {
-    id: "dre",
-    title: "DRE",
-    description: "Demonstrativo de Resultado do Exercício. Apresenta receitas, CMV e despesas operacionais para apurar o lucro líquido.",
-    icon: FileText,
-    category: "Financeiro",
-    badgeColor: "bg-emerald-50 text-emerald-700 border-emerald-250 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800/40",
-    iconColor: "text-emerald-500"
-  },
-  {
-    id: "caixa",
-    title: "Caixa",
-    description: "Conferência dos pagamentos por forma, período da operação, usuário que recebeu e profissional associado.",
-    icon: Banknote,
-    category: "Financeiro",
-    badgeColor: "bg-emerald-50 text-emerald-700 border-emerald-250 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800/40",
-    iconColor: "text-emerald-500"
-  },
-  {
-    id: "cartoes",
-    title: "Cartões",
-    description: "Relatório analítico de vendas e pagamentos por cartão, com conciliação de adquirentes e detalhamento de taxas.",
-    icon: CreditCard,
-    category: "Financeiro",
-    badgeColor: "bg-emerald-50 text-emerald-700 border-emerald-250 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800/40",
-    iconColor: "text-emerald-500"
-  },
-  {
-    id: "produtos",
-    title: "Produtos",
-    description: "Relatório de venda de produtos físicos, contendo quantidade vendida, faturamento, custo (CMV) e lucro bruto.",
-    icon: Package,
-    category: "Vendas",
-    badgeColor: "bg-amber-50 text-amber-700 border-amber-250 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800/40",
-    iconColor: "text-amber-500"
-  },
-  {
-    id: "servicos",
-    title: "Serviços",
-    description: "Relatório de prestação de serviços, com quantidade realizada, faturamento, tempo de execução e ticket médio.",
-    icon: Scissors,
-    category: "Vendas",
-    badgeColor: "bg-amber-50 text-amber-700 border-amber-250 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800/40",
-    iconColor: "text-amber-500"
-  },
-  {
-    id: "faturamento_diario",
-    title: "Faturamento Diário",
-    description: "Resumo por dia da agenda com clientes atendidos, valores de serviços e produtos e ticket médio.",
-    icon: Calendar,
-    category: "Vendas",
-    badgeColor: "bg-amber-50 text-amber-700 border-amber-250 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800/40",
-    iconColor: "text-amber-500"
-  },
-  {
-    id: "faturamento_mensal",
-    title: "Faturamento Mensal",
-    description: "Compare mês a mês a frequência, as receitas de serviços e produtos e o ticket médio.",
-    icon: Calendar,
-    category: "Vendas",
-    badgeColor: "bg-amber-50 text-amber-700 border-amber-250 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800/40",
-    iconColor: "text-amber-500"
-  },
-  {
-    id: "comparativo_desempenho",
-    title: "Comparativo de Desempenho",
-    description: "Dashboard interativo e análise horizontal de serviços e produtos entre dois períodos, com evolução, mix de receita, equipe e exportação.",
-    icon: TrendingUp,
-    category: "Vendas",
-    badgeColor: "bg-amber-50 text-amber-700 border-amber-250 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800/40",
-    iconColor: "text-amber-500"
-  },
-  {
-    id: "agendamentos_cancelados",
-    title: "Agendamentos Cancelados",
-    description: "Consulta detalhada dos agendamentos cancelados, incluindo motivo do cancelamento, usuário responsável e data/hora do cancelamento.",
-    icon: Calendar,
-    category: "Vendas",
-    badgeColor: "bg-rose-50 text-rose-700 border-rose-250 dark:bg-rose-950/30 dark:text-rose-455 dark:border-rose-800/40",
-    iconColor: "text-rose-500"
-  },
-  {
-    id: "resultado_consolidado",
-    title: "Resultado Consolidado",
-    description: "Visão consolidada do resultado operacional, unificando receitas de produtos e serviços frente aos custos e taxas.",
-    icon: TrendingUp,
-    category: "Rentabilidade",
-    badgeColor: "bg-indigo-50 text-indigo-700 border-indigo-250 dark:bg-indigo-950/30 dark:text-indigo-400 dark:border-indigo-800/40",
-    iconColor: "text-indigo-500"
-  },
-  {
-    id: "rentabilidade_servicos",
-    title: "Rentabilidade de Serviços",
-    description: "Análise de lucratividade individual dos serviços oferecidos, calculando a margem real de cada procedimento.",
-    icon: Scissors,
-    category: "Rentabilidade",
-    badgeColor: "bg-indigo-50 text-indigo-700 border-indigo-250 dark:bg-indigo-950/30 dark:text-indigo-400 dark:border-indigo-800/40",
-    iconColor: "text-indigo-500"
-  },
-  {
-    id: "rentabilidade_produtos",
-    title: "Rentabilidade de Produtos",
-    description: "Análise de lucratividade dos produtos vendidos, avaliando margens individuais e custos de aquisição.",
-    icon: Package,
-    category: "Rentabilidade",
-    badgeColor: "bg-indigo-50 text-indigo-700 border-indigo-250 dark:bg-indigo-950/30 dark:text-indigo-400 dark:border-indigo-800/40",
-    iconColor: "text-indigo-500"
-  },
-  {
-    id: "analitico_vendas",
-    title: "Analítico por Venda",
-    description: "Detalhamento transacional por venda de produtos e serviços, identificando receitas, CMV, comissões e taxas de cada transação.",
-    icon: FileText,
-    category: "Financeiro",
-    badgeColor: "bg-emerald-50 text-emerald-700 border-emerald-250 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800/40",
-    iconColor: "text-emerald-500"
-  },
-  {
-    id: "estoque_atual",
-    title: "Estoque Atual",
-    description: "Visão detalhada do estoque físico de produtos por categoria, incluindo quantidades atuais, custo de aquisição e valor total em estoque.",
-    icon: Package,
-    category: "Estoque",
-    badgeColor: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-455 dark:border-rose-800/40",
-    iconColor: "text-rose-500"
-  },
-  {
-    id: "estoque_movimentacao",
-    title: "Movimentação de Estoque",
-    description: "Histórico completo de entradas, saídas e ajustes manuais ou automáticos de estoque no período.",
-    icon: ArrowUpDown,
-    category: "Estoque",
-    badgeColor: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-455 dark:border-rose-800/40",
-    iconColor: "text-rose-500"
-  },
-  {
-    id: "estoque_abaixo_minimo",
-    title: "Abaixo do Estoque Mínimo",
-    description: "Lista de produtos cuja quantidade física está abaixo do limite de segurança configurado (estoque mínimo).",
-    icon: AlertTriangle,
-    category: "Estoque",
-    badgeColor: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-455 dark:border-rose-800/40",
-    iconColor: "text-rose-500"
-  },
-  {
-    id: "estoque_sem_estoque",
-    title: "Sem Estoque (Zerados)",
-    description: "Lista de produtos com saldo zerado ou negativo no estoque físico, com indicação do último movimento registrado.",
-    icon: AlertCircle,
-    category: "Estoque",
-    badgeColor: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-455 dark:border-rose-800/40",
-    iconColor: "text-rose-500"
-  },
-  {
-    id: "estoque_valorizacao",
-    title: "Valorização do Estoque",
-    description: "Análise financeira do inventário, comparando o valor total sob preço de custo com o faturamento e lucro bruto potencial de venda.",
-    icon: Coins,
-    category: "Estoque",
-    badgeColor: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-455 dark:border-rose-800/40",
-    iconColor: "text-rose-500"
-  },
-  {
-    id: "estoque_consumo_insumos",
-    title: "Consumo de Insumos",
-    description: "Relatório de materiais de consumo e insumos utilizados pelos profissionais na execução de serviços concluídos no período.",
-    icon: Flame,
-    category: "Estoque",
-    badgeColor: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-455 dark:border-rose-800/40",
-    iconColor: "text-rose-500"
-  },
-  {
-    id: "estoque_mais_movimentados",
-    title: "Mais Movimentados",
-    description: "Ranking dos produtos com maior volume de fluxo de estoque (entradas e saídas combinadas) no período.",
-    icon: Zap,
-    category: "Estoque",
-    badgeColor: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-455 dark:border-rose-800/40",
-    iconColor: "text-rose-500"
-  },
-  {
-    id: "estoque_sem_movimentacao",
-    title: "Sem Movimentação (Giro Lento)",
-    description: "Produtos que não registraram nenhuma movimentação de estoque física durante o período selecionado.",
-    icon: Calendar,
-    category: "Estoque",
-    badgeColor: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-455 dark:border-rose-800/40",
-    iconColor: "text-rose-500"
-  },
-  {
-    id: "estoque_historico_ajustes",
-    title: "Histórico de Ajustes Manuais",
-    description: "Relação de correções manuais de estoque efetuadas por usuários, detalhando quantidade anterior, ajustada e observações.",
-    icon: Sliders,
-    category: "Estoque",
-    badgeColor: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-455 dark:border-rose-800/40",
-    iconColor: "text-rose-500"
-  },
-  {
-    id: "estoque_inventario",
-    title: "Conferência de Inventário",
-    description: "Relatório de apoio para contagem física de estoque, apresentando quantidade do sistema e campos para anotação de diferenças.",
-    icon: ClipboardList,
-    category: "Estoque",
-    badgeColor: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-455 dark:border-rose-800/40",
-    iconColor: "text-rose-500"
-  },
-  {
-    id: "estoque_entradas",
-    title: "Entradas de Produtos",
-    description: "Relação completa das entradas de mercadorias no estoque, com fornecedores, notas fiscais, usuário responsável, itens e valores.",
-    icon: PackagePlus,
-    category: "Estoque",
-    badgeColor: "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-455 dark:border-emerald-800/40",
-    iconColor: "text-emerald-500"
-  },
-  {
-    id: "estoque_perdas_quebras",
-    title: "Perdas e Quebras",
-    description: "Consolidado de ajustes de estoque negativos decorrentes de desperdícios, quebras, validades expiradas ou roubos.",
-    icon: TrendingDown,
-    category: "Estoque",
-    badgeColor: "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-455 dark:border-rose-800/40",
-    iconColor: "text-rose-500"
-  },
-  {
-    id: "estoque_variacao_preco",
-    title: "Variação de Preço de Produtos",
-    description: "Análise da oscilação dos preços de custo das mercadorias ao longo do tempo, comparando o valor unitário das entradas por produto e fornecedor.",
-    icon: TrendingUp,
-    category: "Estoque",
-    badgeColor: "bg-amber-50 text-amber-700 border-amber-250 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-800/40",
-    iconColor: "text-amber-500"
-  }
-];
+const normalizeReportSearch = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
-/**
- * Maps each report tab id to the permission key required to view it.
- * Returns null for reports that don't require a specific permission (admin-only check is still applied).
- */
-const getReportPermKey = (tab) => {
-  if (!tab) return null;
-  if (tab === "dre") return "relatorios.dre";
-  if (tab === "caixa") return "relatorios.caixa";
-  if (tab === "cartoes") return "relatorios.cartoes";
-  if (tab === "produtos" || tab === "servicos") return "relatorios.vendas";
-  if (tab === "faturamento_diario" || tab === "faturamento_mensal" || tab === "comparativo_desempenho") return "relatorios.vendas";
-  if (tab === "agendamentos_cancelados") return "relatorios.cancelados";
-  if (["resultado_consolidado", "rentabilidade_servicos", "rentabilidade_produtos", "analitico_vendas"].includes(tab)) return "relatorios.operacional";
-  if (tab.startsWith("estoque")) return "relatorios.estoque";
-  return null;
-};
+const usaProdutoEstoque = id => ["estoque_atual", "estoque_movimentacao", "estoque_consumo_insumos", "estoque_historico_ajustes", "estoque_perdas_quebras", "estoque_entradas", "estoque_variacao_preco"].includes(id);
+const usaFornecedor = id => ["estoque_entradas", "estoque_variacao_preco"].includes(id);
 
 export default function Relatorios() {
   const { user } = useAuth();
@@ -418,7 +170,12 @@ export default function Relatorios() {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(true);
   const [loadingReport, setLoadingReport] = useState(false);
   const [reportError, setReportError] = useState("");
-  const [loadingFilters, setLoadingFilters] = useState(true);
+  const reportRequest = React.useRef(null);
+  const [filtersFailed, setFiltersFailed] = useState(false);
+  const [filterAttempt, setFilterAttempt] = useState(0);
+  const filterRequests = React.useRef(new Map());
+  const [readyReport, setReadyReport] = useState(null);
+  const loadingFilters = selectedReport && readyReport !== selectedReport;
   const [searchReportQuery, setSearchReportQuery] = useState("");
   const [generatedFilters, setGeneratedFilters] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -564,30 +321,68 @@ export default function Relatorios() {
     const tabParam = searchParams.get("tab");
     if (tabParam) {
       const found = REPORTS_LIST.find(r => r.id === tabParam);
-      if (found) {
+      if (found && canViewReport(user, tabParam)) {
         setSelectedReport(tabParam);
         setTab(tabParam);
       }
     }
-  }, [searchParams]);
+    if (tabParam && !canViewReport(user, tabParam)) setSelectedReport(null);
+  }, [searchParams, user]);
 
   useEffect(() => {
-    Promise.allSettled([
-    http.get("/colaboradores").then((r) => setColaboradores(r.data)).catch(() => {}),
-    http.get("/produtos").then((r) => setProdutosList(r.data)).catch(() => {}),
-    http.get("/servicos").then((r) => setServicosList(r.data)).catch(() => {}),
-    http.get("/clientes").then((r) => setClientesList(r.data)).catch(() => {}),
-    http.get("/fornecedores").then((r) => setFornecedoresList(r.data?.filter(f => f.deletado !== "S") || [])).catch(() => {}),
-    http.get("/categorias").then((r) => {
-      const cats = r.data || [];
-      setCategoriesList(cats);
-      setFilterEstoqueCategorias(cats.map(c => c.id));
-    }).catch(() => {}),
-    http.get("/configuracoes/empresa").then((r) => setEmpresa(r.data)).catch(() => {}),
-    http.get("/adquirentes").then((r) => setAdquirentesList(r.data || [])).catch(() => {}),
-    http.get("/configuracoes/taxas-cartao").then((r) => setFormasCartaoList(r.data || [])).catch(() => {})
-    ]).finally(() => setLoadingFilters(false));
-  }, []);
+    setFiltersFailed(false);
+    setLoadingReport(false);
+    setReportError("");
+    setIsGenerated(false);
+    if (!selectedReport) {
+      setReadyReport(null);
+      return;
+    }
+    let active = true;
+    const requests = [];
+    // Compartilha consultas em andamento e cadastros já carregados nesta página.
+    const load = (path, apply) => {
+      const cache = filterRequests.current;
+      if (!cache.has(path)) {
+        cache.set(path, http.get(path, { timeout: 30000 }).then(({ data }) => {
+          if (path !== "/configuracoes/empresa" && !Array.isArray(data)) throw new Error("Resposta de filtro inválida");
+          apply(data);
+        }).catch(error => {
+          cache.delete(path);
+          if (error.response?.status === 403) return;
+          throw error;
+        }));
+      }
+      requests.push(cache.get(path));
+    };
+    const needs = (...ids) => ids.includes(selectedReport);
+    const operational = needs("resultado_consolidado", "rentabilidade_servicos", "rentabilidade_produtos", "analitico_vendas");
+    const stock = selectedReport.startsWith("estoque_");
+    load("/configuracoes/empresa", setEmpresa);
+    if (operational || needs("caixa", "produtos", "servicos", "comparativo_desempenho")) load("/colaboradores", setColaboradores);
+    if (needs("caixa", "produtos", "servicos", "agendamentos_cancelados")) load("/clientes", setClientesList);
+    if (needs("caixa", "produtos", "servicos", "cartoes")) load("/configuracoes/taxas-cartao", setFormasCartaoList);
+    if (needs("cartoes")) load("/adquirentes", setAdquirentesList);
+    if (needs("servicos")) load("/servicos", setServicosList);
+    if (operational || needs("produtos") || usaProdutoEstoque(selectedReport)) load("/produtos", setProdutosList);
+    if (usaFornecedor(selectedReport)) load("/fornecedores", rows => setFornecedoresList(rows.filter(f => f.deletado !== "S")));
+    if (operational || stock || needs("dre")) load("/categorias", rows => {
+      setCategoriesList(rows);
+      setFilterEstoqueCategorias(rows.map(c => c.id));
+    });
+    Promise.allSettled(requests).then(results => {
+      if (!active) return;
+      if (results.some(r => r.status === "rejected")) {
+        setFiltersFailed(true);
+        return;
+      }
+      setReadyReport(selectedReport);
+    });
+    return () => {
+      active = false;
+      reportRequest.current?.abort();
+    };
+  }, [selectedReport, filterAttempt]);
 
   useEffect(() => {
     if (tab === "caixa" && !hasInitializedCaixa) {
@@ -597,26 +392,33 @@ export default function Relatorios() {
     }
   }, [tab, hasInitializedCaixa]);
 
-  const reload = (options = {}) => {
-    // --- Permission pre-check (before the spinner is shown) ---
-    const permKey = getReportPermKey(tab);
-    if (permKey && user?.role !== 'admin') {
-      const hasPermission = user?.perfil?.permissoes?.[permKey] === true;
-      if (!hasPermission) {
-        const reportTitle = REPORTS_LIST.find(r => r.id === tab)?.title || "este relatório";
-        toast.error(`Sem permissão: Você não tem acesso ao relatório "${reportTitle}".`);
-        return; // abort — never shows the loading spinner
-      }
-    }
-    // -----------------------------------------------------------
+  // Somente a consulta mais recente pode atualizar os dados e o indicador de carga.
+  const requestReport = async (path, params, onSuccess, onFailure) => {
+    reportRequest.current?.abort();
+    const controller = new AbortController();
+    reportRequest.current = controller;
+    const { signal } = controller;
     setLoadingReport(true);
     setReportError("");
+    try {
+      const response = await http.get(path, { params, signal });
+      if (!signal.aborted) onSuccess(response);
+    } catch (error) {
+      if (!signal.aborted) onFailure(error);
+    } finally {
+      if (!signal.aborted) setLoadingReport(false);
+    }
+  };
+
+  const reload = (options = {}) => {
+    // --- Permission pre-check (before the spinner is shown) ---
+    if (!canViewReport(user, tab)) return;
     const params = { data_inicio: from, data_fim: to };
     const nextProdutosPage = options.produtosPage || produtosPage;
     const nextProdutoSearch = options.produtoSearch ?? searchQuery;
     const nextProdutoSortField = options.produtoSortField || sortField;
     const nextProdutoSortDirection = options.produtoSortDirection || sortDirection;
-    let promise = Promise.resolve();
+
 
     if (tab === "dre") {
       const dreParams = {
@@ -625,9 +427,7 @@ export default function Relatorios() {
         categoria: filterDreCategory,
         status: filterDreStatus
       };
-      promise = http.get("/relatorios/dre", { params: dreParams })
-        .then((r) => setDre(r.data))
-        .catch((err) => {
+      requestReport("/relatorios/dre", dreParams, (r) => setDre(r.data), (err) => {
           setReportError("Não foi possível carregar o relatório. Tente novamente.");
           console.error("DRE error:", err);
           if (err.response?.status === 403) {
@@ -662,9 +462,7 @@ export default function Relatorios() {
         cliente_id: filterCaixaCliente,
         status: filterCaixaStatus
       };
-      promise = http.get("/relatorios/caixa", { params: caixaParams })
-        .then((r) => setCaixa(r.data))
-        .catch((err) => {
+      requestReport("/relatorios/caixa", caixaParams, (r) => setCaixa(r.data), (err) => {
           setReportError("Não foi possível carregar o relatório. Tente novamente.");
           console.error("Caixa error:", err);
           if (err.response?.status === 403) {
@@ -698,9 +496,7 @@ export default function Relatorios() {
         cartao_tipo: filterCartaoTipo,
         forma_pagamento: filterCartaoForma
       };
-      promise = http.get("/relatorios/cartoes", { params: cartoesParams })
-        .then((r) => setCartoes(r.data))
-        .catch((err) => {
+      requestReport("/relatorios/cartoes", cartoesParams, (r) => setCartoes(r.data), (err) => {
           setReportError("Não foi possível carregar o relatório. Tente novamente.");
           console.error("Cartoes error:", err);
           if (err.response?.status === 403) {
@@ -726,9 +522,7 @@ export default function Relatorios() {
         sort_field: nextProdutoSortField,
         sort_direction: nextProdutoSortDirection
       };
-      promise = http.get("/relatorios/produtos", { params: prodParams })
-        .then((r) => setProdutos(r.data))
-        .catch((err) => {
+      requestReport("/relatorios/produtos", prodParams, (r) => setProdutos(r.data), (err) => {
           setReportError("Não foi possível carregar o relatório. Tente novamente.");
           console.error("Produtos error:", err);
           if (err.response?.status === 403) {
@@ -748,9 +542,7 @@ export default function Relatorios() {
         cliente_id: filterClienteServico,
         status: filterStatusServico
       };
-      promise = http.get("/relatorios/servicos", { params: servParams })
-        .then((r) => setServicos(r.data))
-        .catch((err) => {
+      requestReport("/relatorios/servicos", servParams, (r) => setServicos(r.data), (err) => {
           setReportError("Não foi possível carregar o relatório. Tente novamente.");
           console.error("Servicos error:", err);
           if (err.response?.status === 403) {
@@ -767,9 +559,7 @@ export default function Relatorios() {
         data_fim: to,
         cliente_id: filterClienteCancelados
       };
-      promise = http.get("/relatorios/agendamentos-cancelados", { params: cancelParams })
-        .then((r) => setCancelados(r.data))
-        .catch((err) => {
+      requestReport("/relatorios/agendamentos-cancelados", cancelParams, (r) => setCancelados(r.data), (err) => {
           setReportError("Não foi possível carregar o relatório. Tente novamente.");
           console.error("Cancelados error:", err);
           if (err.response?.status === 403) {
@@ -781,9 +571,7 @@ export default function Relatorios() {
         });
     }
     if (tab === "faturamento_diario" || mensal) {
-      promise = http.get("/relatorios/faturamento-diario", { params })
-        .then((r) => setFaturamentoDiario(mensal ? filtrarFaturamento(r.data, meses) : r.data))
-        .catch((err) => {
+      requestReport(mensal ? "/relatorios/faturamento-mensal" : "/relatorios/faturamento-diario", params, (r) => setFaturamentoDiario(mensal ? filtrarFaturamento({ dias: r.data.meses, totais: r.data.totais }, meses) : r.data), (err) => {
           setReportError("Não foi possível carregar o relatório. Tente novamente.");
           console.error("Erro no faturamento:", err);
           if (err.response?.status === 403) toast.error("Acesso negado: Você não tem permissão para visualizar o relatório de faturamento.");
@@ -802,9 +590,7 @@ export default function Relatorios() {
         drilldown_tipo: comparativoDrilldown.tipo || undefined,
         drilldown_id: comparativoDrilldown.id || undefined
       };
-      promise = http.get("/relatorios/comparativo-desempenho", { params: compareParams })
-        .then((r) => setComparativoDesempenho(r.data))
-        .catch((err) => {
+      requestReport("/relatorios/comparativo-desempenho", compareParams, (r) => setComparativoDesempenho(r.data), (err) => {
           setReportError("Não foi possível carregar o comparativo. Tente novamente.");
           console.error("Comparativo de desempenho error:", err);
           if (err.response?.status === 403) toast.error("Acesso negado: Você não tem permissão para visualizar o comparativo de desempenho.");
@@ -820,9 +606,7 @@ export default function Relatorios() {
         categoria_servico: filterOperacionalCatServico,
         categoria_produto: filterOperacionalCatProduto
       };
-      promise = http.get("/relatorios/resultado-operacional", { params: operParams })
-        .then((r) => setResultadoOperacional(r.data))
-        .catch((err) => {
+      requestReport("/relatorios/" + tab.replaceAll("_", "-"), operParams, (r) => setResultadoOperacional(r.data), (err) => {
           setReportError("Não foi possível carregar o relatório. Tente novamente.");
           console.error("Resultado Operacional error:", err);
           if (err.response?.status === 403) {
@@ -840,7 +624,7 @@ export default function Relatorios() {
     }
     if (tab && tab.startsWith("estoque")) {
       const catsParam = filterEstoqueCategorias.join(",");
-      const prodId = filterEstoqueProduto === "todos" ? undefined : filterEstoqueProduto;
+      const prodId = !usaProdutoEstoque(tab) || filterEstoqueProduto === "todos" ? undefined : filterEstoqueProduto;
 
       let endpoint = "";
       if (tab === "estoque_atual") endpoint = "/relatorios/estoque";
@@ -862,13 +646,11 @@ export default function Relatorios() {
         data_fim: to,
         categorias: catsParam,
         produto_id: prodId,
-        fornecedor_id: filterFornecedorEntradas === "todos" ? undefined : filterFornecedorEntradas,
-        apenas_com_variacao: filterApenasVariacao
+        fornecedor_id: !usaFornecedor(tab) || filterFornecedorEntradas === "todos" ? undefined : filterFornecedorEntradas,
+        apenas_com_variacao: tab === "estoque_variacao_preco" ? filterApenasVariacao : undefined
       };
 
-      promise = http.get(endpoint, { params: queryParams })
-        .then((r) => setEstoqueReportData(r.data))
-        .catch((err) => {
+      requestReport(endpoint, queryParams, (r) => setEstoqueReportData(r.data), (err) => {
           setReportError("Não foi possível carregar o relatório. Tente novamente.");
           console.error(`Error loading ${tab}:`, err);
           if (err.response?.status === 403) {
@@ -880,7 +662,7 @@ export default function Relatorios() {
         });
     }
 
-    promise.finally(() => setLoadingReport(false));
+
   };
 
   // Automatic reload is disabled. Users click "Gerar Consulta" to run reload() manually.
@@ -969,9 +751,7 @@ export default function Relatorios() {
       comparativoColaborador
     } : previous);
     setIsGenerated(true);
-    setLoadingReport(true);
-    setReportError("");
-    http.get("/relatorios/comparativo-desempenho", { params: {
+    requestReport("/relatorios/comparativo-desempenho", {
       atual_inicio: comparativoAtualInicio,
       atual_fim: comparativoAtualFim,
       anterior_inicio: comparativoAnteriorInicio,
@@ -980,15 +760,12 @@ export default function Relatorios() {
       colaborador_id: comparativoColaborador,
       drilldown_tipo: drilldown.tipo || undefined,
       drilldown_id: drilldown.id || undefined
-    } })
-      .then((response) => setComparativoDesempenho(response.data))
-      .catch((error) => {
+    }, (response) => setComparativoDesempenho(response.data), (error) => {
         console.error("Comparativo de desempenho drill-down error:", error);
         setComparativoDesempenho(null);
         setReportError("Não foi possível aplicar este filtro ao comparativo.");
         toast.error("Erro ao atualizar o comparativo de desempenho.");
-      })
-      .finally(() => setLoadingReport(false));
+      });
   };
 
   const renderComparativoReport = () => {
@@ -1183,7 +960,7 @@ export default function Relatorios() {
         <h2>Desempenho por equipe</h2>${table(["Profissional/Vendedor", "Serviços ant.", "Serviços atual", "Produtos ant.", "Produtos atual", "Total ant.", "Total atual", "Diferença"], teamPdfRows)}
         <h2>Faturamento por categoria</h2>${table(["Tipo", "Categoria", "Qtd. ant.", "Qtd. atual", "Valor ant.", "Valor atual", "Diferença"], categoryPdfRows)}
         <div class="page-break"></div><h2>Detalhamento por serviço e produto</h2>${table(["Tipo", "Serviço/Produto", "Qtd. ant.", "Qtd. atual", "Var. qtd.", "Valor ant.", "Valor atual", "Diferença", "Var. valor", "Part. atual"], detailPdfRows)}
-        <div class="footer">Relatório gerado em ${htmlEscape(new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Fortaleza" }).format(new Date()))}.</div>
+        <div class="footer">Relatório gerado em ${htmlEscape(formatAgendaDateTime(new Date()))}.</div>
         <script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250));</script></body></html>`);
       printWindow.document.close();
     };
@@ -1460,6 +1237,7 @@ export default function Relatorios() {
   const totalMargemProdutos = totalsProdutos.faturamento > 0 ? (totalsProdutos.resultado / totalsProdutos.faturamento) * 100 : 0;
 
   const handleSelectReport = (reportId) => {
+    if (!canViewReport(user, reportId)) return;
     setSelectedReport(reportId);
     setTab(reportId);
     setIsGenerated(false);
@@ -1473,7 +1251,11 @@ export default function Relatorios() {
   };
 
   const handleGenerate = () => {
-    if (mensal && !opcoesMes.length) return toast.error("Informe um período válido.");
+    if (!canViewReport(user, tab)) {
+      toast.error("Você não tem permissão para visualizar este relatório.");
+      return;
+    }
+    if ((mensal || tab === "faturamento_diario") && (!from || !to || from > to)) return toast.error("Informe um período válido.");
     const nextProdutosPage = tab === "produtos" ? 1 : produtosPage;
     if (tab === "produtos") {
       setProdutosPage(1);
@@ -1488,7 +1270,7 @@ export default function Relatorios() {
       filterColaboradorServico, filterServico, filterFormaPagamentoServico, filterClienteServico, filterStatusServico,
       filterDreCategory, filterDreStatus,
       filterOperacionalColab, filterOperacionalCatServico, filterOperacionalCatProduto,
-      filterEstoqueCategorias, filterEstoqueProduto,
+      filterEstoqueCategorias, filterEstoqueProduto, filterFornecedorEntradas, filterApenasVariacao,
       filterClienteCancelados,
       comparativoAtualInicio, comparativoAtualFim, comparativoAnteriorInicio, comparativoAnteriorFim,
       comparativoTipo, comparativoColaborador, comparativoDrilldown
@@ -1548,7 +1330,9 @@ export default function Relatorios() {
     )) ||
     (tab && tab.startsWith("estoque") && (
       JSON.stringify(generatedFilters.filterEstoqueCategorias) !== JSON.stringify(filterEstoqueCategorias) ||
-      generatedFilters.filterEstoqueProduto !== filterEstoqueProduto
+      (usaProdutoEstoque(tab) && generatedFilters.filterEstoqueProduto !== filterEstoqueProduto) ||
+      (usaFornecedor(tab) && generatedFilters.filterFornecedorEntradas !== filterFornecedorEntradas) ||
+      (tab === "estoque_variacao_preco" && generatedFilters.filterApenasVariacao !== filterApenasVariacao)
     ))
   );
 
@@ -1559,7 +1343,7 @@ export default function Relatorios() {
       reload({ produtosPage: 1, produtoSearch: searchQuery });
     }, 350);
     return () => clearTimeout(timer);
-  }, [searchQuery]);
+  }, [searchQuery, tab, selectedReport]);
 
   const renderEstoqueReport = (tabName) => {
     if (!isGenerated) {
@@ -2792,7 +2576,22 @@ export default function Relatorios() {
     );
   };
 
-  if (loadingFilters) return <div className="p-6"><PageLoadState loading /></div>;
+  const matchingReports = React.useMemo(() => {
+    const query = normalizeReportSearch(searchReportQuery);
+    return REPORTS_LIST.filter(report => canViewReport(user, report.id) &&
+      (!query || normalizeReportSearch([report.title, report.category, report.description].join(" ")).includes(query)));
+  }, [user, searchReportQuery]);
+
+  if (selectedReport && !canViewReport(user, selectedReport)) return <PageLoadState error="Sem acesso a este relatório." />;
+  if (loadingFilters) return (
+    <div className="p-6">
+      <Button variant="ghost" className="mb-3" onClick={() => setSelectedReport(null)}>
+        <ArrowLeft className="mr-2 h-4 w-4" /> Voltar para Central de Relatórios
+      </Button>
+      <PageLoadState loading={!filtersFailed} error={filtersFailed ? "Não foi possível carregar os filtros do relatório." : ""}
+        onRetry={() => { setFiltersFailed(false); setFilterAttempt(n => n + 1); }} />
+    </div>
+  );
 
   return (
     <div className="reports-print-root mobile-layout p-4 sm:p-6 lg:p-8 fade-in max-w-[1600px] mx-auto w-full overflow-x-hidden">
@@ -2971,7 +2770,7 @@ export default function Relatorios() {
       )}
 
       {!selectedReport ? (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {/* Search bar */}
           <div className="relative max-w-md w-full no-print">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
@@ -2984,51 +2783,47 @@ export default function Relatorios() {
             />
           </div>
 
+          {!matchingReports.length && (
+            <div role="status" className="rounded-xl border border-dashed p-6 text-center text-sm text-zinc-500">
+              Nenhum relatório encontrado.
+              {searchReportQuery && <Button type="button" variant="ghost" size="sm" onClick={() => setSearchReportQuery("")}>Limpar busca</Button>}
+            </div>
+          )}
+
           {/* Categorized Groups */}
           {["Financeiro", "Vendas", "Rentabilidade", "Estoque"].map((cat) => {
-            const filtered = REPORTS_LIST.filter(
-              (r) =>
-                r.category === cat &&
-                (r.title.toLowerCase().includes(searchReportQuery.toLowerCase()) ||
-                  r.description.toLowerCase().includes(searchReportQuery.toLowerCase()))
-            );
+            const filtered = matchingReports.filter(report => report.category === cat);
 
             if (filtered.length === 0) return null;
 
             return (
-              <div key={cat} className="space-y-3">
-                <h2 className="text-sm uppercase font-bold text-zinc-400 tracking-wider mt-4">
+              <div key={cat} className="space-y-2.5">
+                <h2 className="text-xs uppercase font-bold text-zinc-500 dark:text-zinc-400 tracking-wider">
                   {cat}
                 </h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {filtered.map((report) => {
                     const IconComponent = report.icon;
                     return (
-                      <div
+                      <button
                         key={report.id}
+                        type="button"
                         onClick={() => handleSelectReport(report.id)}
-                        className="bg-white border border-zinc-200 rounded-xl p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-300 cursor-pointer flex flex-col justify-between group"
+                        className="group flex items-start gap-3 rounded-xl border border-zinc-200 bg-white p-3.5 text-left shadow-sm transition hover:border-[#84A59D] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#84A59D] dark:border-zinc-800 dark:bg-zinc-900"
                       >
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between">
-                            <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${report.badgeColor}`}>
-                              {report.category}
-                            </span>
-                            <IconComponent className={`w-5 h-5 ${report.iconColor} group-hover:scale-110 transition-transform`} />
-                          </div>
-                          <div className="space-y-1">
-                            <h3 className="font-semibold text-zinc-800 font-display text-base group-hover:text-[#84A59D] transition-colors">
+                        <span className={"flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border " + report.badgeColor}>
+                          <IconComponent aria-hidden="true" className={"h-4 w-4 " + report.iconColor} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-1.5">
+                            <span role="heading" aria-level={3} className="font-display text-sm font-semibold leading-5 text-zinc-800 dark:text-zinc-100 group-hover:text-[#456957] dark:group-hover:text-[#B8D6C7]">
                               {report.title}
-                            </h3>
-                            <p className="text-xs text-zinc-500 leading-relaxed">
-                              {report.description}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="mt-4 pt-3 border-t border-zinc-55 flex items-center justify-end text-[11px] font-semibold text-[#84A59D] opacity-0 group-hover:opacity-100 transition-opacity">
-                          Acessar Relatório &rarr;
-                        </div>
-                      </div>
+                            </span>
+                            <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-zinc-400 group-hover:text-[#456957]" />
+                          </span>
+                          <span className="mt-1 block text-xs leading-4 text-zinc-500 dark:text-zinc-400">{report.description}</span>
+                        </span>
+                      </button>
                     );
                   })}
                 </div>
@@ -3666,7 +3461,7 @@ export default function Relatorios() {
                 </div>
 
                 <div className="flex flex-wrap gap-4">
-                  {["estoque_atual", "estoque_movimentacao", "estoque_consumo_insumos", "estoque_historico_ajustes", "estoque_perdas_quebras", "estoque_entradas", "estoque_variacao_preco"].includes(tab) && (
+                  {usaProdutoEstoque(tab) && (
                     <div className="w-full md:max-w-xs">
                       <Label className="text-[10px] uppercase font-bold text-zinc-550 tracking-wider">Produto Específico</Label>
                       <SearchableSelect
@@ -3682,7 +3477,7 @@ export default function Relatorios() {
                     </div>
                   )}
 
-                  {(tab === "estoque_entradas" || tab === "estoque_variacao_preco") && (
+                  {usaFornecedor(tab) && (
                     <div className="w-full md:max-w-xs">
                       <Label className="text-[10px] uppercase font-bold text-zinc-550 tracking-wider">Fornecedor</Label>
                       <SearchableSelect
@@ -3761,7 +3556,7 @@ export default function Relatorios() {
                 Gerar Consulta
               </Button>
             </div>
-          ) : reportError ? <PageLoadState error={reportError} onRetry={mensal ? handleGenerate : () => reload()} /> : loadingReport ? (
+          ) : reportError ? <PageLoadState error={reportError} onRetry={handleGenerate} /> : loadingReport ? (
             <div className="text-zinc-400 p-12 text-center bg-white border border-zinc-200 rounded-xl shadow-sm no-print">
               <div className="flex justify-center mb-3">
                 <span className="w-8 h-8 border-4 border-[#84A59D] border-t-transparent rounded-full animate-spin"></span>
@@ -4316,7 +4111,7 @@ export default function Relatorios() {
                 <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                   {linhasFaturamento.map((dia) => {
                     const date = new Date(`${dia.data}T12:00:00Z`);
-                    const periodo = date.toLocaleDateString("pt-BR", mensal ? { month: "long", timeZone: "America/Recife" } : { weekday: "long", timeZone: "America/Recife" });
+                    const periodo = date.toLocaleDateString("pt-BR", mensal ? { month: "long", timeZone: AGENDA_TIME_ZONE } : { weekday: "long", timeZone: AGENDA_TIME_ZONE });
                     return <tr key={dia.data} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                       <td data-label={mensal ? "Mês" : "Data"} className="px-4 py-2.5 whitespace-nowrap capitalize">{mensal ? periodo : formatAgendaDate(dia.data)}</td>
                       <td data-label={mensal ? "Ano" : "Dia"} className="px-4 py-2.5 capitalize">{mensal ? dia.data.slice(0, 4) : periodo}</td>
@@ -5400,7 +5195,7 @@ export default function Relatorios() {
         </TabsContent>
 
         <TabsContent value="resultado_consolidado">
-          {!resultadoOperacional ? (
+          {!resultadoOperacional?.consolidado ? (
             <div className="text-zinc-400 p-8 text-center bg-white border border-zinc-200 rounded-xl">Carregando dados...</div>
           ) : (
             <div className="space-y-6 print-full-width">
@@ -5540,7 +5335,7 @@ export default function Relatorios() {
         </TabsContent>
 
         <TabsContent value="rentabilidade_servicos">
-          {!resultadoOperacional ? (
+          {!resultadoOperacional?.servicos ? (
             <div className="text-zinc-400 p-8 text-center bg-white border border-zinc-200 rounded-xl">Carregando dados...</div>
           ) : (
             <div className="space-y-6 print-full-width rentabilidade-servicos-report">
@@ -5865,7 +5660,7 @@ export default function Relatorios() {
         </TabsContent>
 
         <TabsContent value="rentabilidade_produtos">
-          {!resultadoOperacional ? (
+          {!resultadoOperacional?.produtos ? (
             <div className="text-zinc-400 p-8 text-center bg-white border border-zinc-200 rounded-xl">Carregando dados...</div>
           ) : (
             <div className="space-y-6 print-full-width">
@@ -6165,7 +5960,7 @@ export default function Relatorios() {
         </TabsContent>
 
         <TabsContent value="analitico_vendas">
-          {!resultadoOperacional ? (
+          {!resultadoOperacional?.vendas ? (
             <div className="text-zinc-400 p-8 text-center bg-white border border-zinc-200 rounded-xl">Carregando dados...</div>
           ) : (
             <div className="space-y-6 print-full-width analitico-vendas-report">

@@ -1,3 +1,4 @@
+import { REPORTS_LIST, getReportPermKey, expandReportPermissions, canViewReport } from "../lib/reportAccess";
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import http from "../api";
@@ -74,13 +75,7 @@ const defaultPermissions = {
   "comissoes.visualizar_todos": false,
   "comissoes.pagar": false,
   "comissoes.estornar": false,
-  "relatorios.dre": false,
-  "relatorios.caixa": false,
-  "relatorios.cartoes": false,
-  "relatorios.operacional": false,
-  "relatorios.vendas": false,
-  "relatorios.cancelados": false,
-  "relatorios.estoque": false,
+  ...Object.fromEntries(REPORTS_LIST.map(({ id }) => [getReportPermKey(id), false])),
   "cadastros.visualizar": false,
   "cadastros.categorias": false,
   "cadastros.taxas": false,
@@ -218,15 +213,10 @@ const permissionGroups = [
   },
   {
     title: "Relatórios",
-    permissions: [
-      { key: "relatorios.dre", label: "Visualizar Relatório DRE", desc: "Acessar DRE e balanços de lucratividade." },
-      { key: "relatorios.caixa", label: "Visualizar Relatório de Caixa", desc: "Visualizar fluxos de caixa e saldos." },
-      { key: "relatorios.cartoes", label: "Visualizar Relatório de Cartões", desc: "Visualizar taxas de adquirentes e datas de liquidação." },
-      { key: "relatorios.operacional", label: "Visualizar Resultados Operacionais", desc: "Visualizar ticket médio e desempenho." },
-      { key: "relatorios.vendas", label: "Visualizar Relatório de Vendas", desc: "Consultar vendas de produtos e serviços." },
-      { key: "relatorios.cancelados", label: "Visualizar Relatório de Cancelados", desc: "Consultar agendamentos cancelados, motivos e responsáveis." },
-      { key: "relatorios.estoque", label: "Visualizar Relatório de Estoque", desc: "Acessar relatórios de insumos, perdas e valorização." }
-    ]
+    reports: true,
+    permissions: REPORTS_LIST.map(r => ({
+      key: getReportPermKey(r.id), label: r.title, desc: r.description, reportId: r.id, category: r.category
+    }))
   },
   {
     title: "Cadastros Gerais",
@@ -272,6 +262,79 @@ const permissionGroups = [
   }
 ];
 
+const normalizeSearch = value => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+function PermissionCard({ perm, hasAccess, onToggle, isDependencyLocked = false, locked = false }) {
+  return (
+    <button type="button" role="checkbox" aria-checked={hasAccess} aria-label={perm.label}
+      aria-disabled={locked || isDependencyLocked}
+      title={locked ? "Você só pode conceder relatórios aos quais tem acesso." : undefined}
+      onClick={() => {
+        if (locked) return;
+        if (!isDependencyLocked) {
+          onToggle(perm.key);
+        } else {
+          toast.info("Esta permissão de visualização não pode ser desativada pois há ações filhas ativas.");
+        }
+      }}
+      className={`flex w-full text-left items-start justify-between p-3 rounded-xl border cursor-pointer select-none transition-all duration-200 ${
+        hasAccess
+          ? "bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800/80 text-emerald-950 dark:text-emerald-400 font-medium"
+          : "bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-850/80 hover:bg-zinc-50/50 text-zinc-700 dark:text-zinc-350"
+      } ${locked || isDependencyLocked ? "opacity-90 cursor-not-allowed" : ""}`}
+    >
+      <span className="space-y-0.5 pr-2.5">
+        <span className="text-xs font-bold flex items-center gap-1.5">
+          {perm.label}
+          {isDependencyLocked && (
+            <span className="text-[9px] bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 px-1 py-0.2 rounded font-semibold uppercase">Requerido</span>
+          )}
+        </span>
+        <span className="text-[10px] text-zinc-400 dark:text-zinc-500 block leading-tight font-normal">{perm.desc}</span>
+      </span>
+      <span className={`w-5.5 h-5.5 rounded-lg border flex items-center justify-center transition-colors shrink-0 mt-0.5 ${
+        hasAccess
+          ? "bg-emerald-500 border-emerald-600 text-white"
+          : "border-zinc-300 dark:border-zinc-700 bg-transparent"
+      }`}>
+        {hasAccess && <Check className="w-3.5 h-3.5 stroke-[3.5]" />}
+      </span>
+    </button>
+  );
+}
+
+function ReportPermissions({ items, permissions, user, onToggle }) {
+  const count = list => list.filter(item => permissions[item.key] === true).length;
+  const categories = [...new Set(items.map(item => item.category))];
+  return (
+    <section aria-label="Relatórios" className="space-y-3 rounded-2xl border border-zinc-200 p-3 sm:p-4 dark:border-zinc-800">
+      <div className="flex items-center justify-between gap-2">
+        <h5 className="font-bold text-sm">Relatórios</h5>
+        <span className="text-xs font-semibold text-zinc-500">{count(items)} de {items.length} liberados</span>
+      </div>
+      {categories.map(category => {
+        const rows = items.filter(item => item.category === category);
+        return (
+          <section key={category} aria-label={category} className="space-y-3">
+            <div className="flex items-center justify-between border-b border-zinc-200/60 dark:border-zinc-850 pb-2">
+              <h6 className="font-bold text-sm text-zinc-900 dark:text-zinc-100">{category}</h6>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-150 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+                {count(rows)} de {rows.length} ativos
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {rows.map(item => (
+                <PermissionCard key={item.key} perm={item} hasAccess={permissions[item.key] === true}
+                  locked={!canViewReport(user, item.reportId)} onToggle={onToggle} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </section>
+  );
+}
+
 export default function PerfisAcesso() {
   const navigate = useNavigate();
   const { user: currentUser } = useAuth();
@@ -314,6 +377,7 @@ export default function PerfisAcesso() {
       descricao: "",
       permissoes: JSON.parse(JSON.stringify(defaultPermissions))
     });
+    setSearchTerm('');
     setDialogOpen(true);
   };
 
@@ -322,7 +386,7 @@ export default function PerfisAcesso() {
     
     // Normalização das permissões (garantir todas as chaves)
     const basePerms = JSON.parse(JSON.stringify(defaultPermissions));
-    let rawPerms = p.permissoes || {};
+    const rawPerms = expandReportPermissions(p.permissoes);
     
     // Se for o formato antigo (menus e acoes), faz a conversão em tempo de exibição
     const mergedPerms = { ...basePerms };
@@ -362,6 +426,7 @@ export default function PerfisAcesso() {
       descricao: p.descricao || "",
       permissoes: mergedPerms
     });
+    setSearchTerm('');
     setDialogOpen(true);
   };
 
@@ -370,7 +435,7 @@ export default function PerfisAcesso() {
     
     // Copiar permissões
     const basePerms = JSON.parse(JSON.stringify(defaultPermissions));
-    let rawPerms = p.permissoes || {};
+    const rawPerms = expandReportPermissions(p.permissoes);
     const mergedPerms = { ...basePerms };
     
     if (rawPerms.menus || rawPerms.acoes) {
@@ -407,13 +472,14 @@ export default function PerfisAcesso() {
       descricao: p.descricao ? `Cópia de: ${p.descricao}` : "",
       permissoes: mergedPerms
     });
+    setSearchTerm('');
     setDialogOpen(true);
     toast.info("Perfil clonado! Altere o nome e salve para registrar.");
   };
 
   const handleTogglePermission = (key) => {
     setForm(prev => {
-      const updated = { ...prev };
+      const updated = { ...prev, permissoes: { ...prev.permissoes } };
       const nextValue = !updated.permissoes[key];
       updated.permissoes[key] = nextValue;
 
@@ -550,7 +616,7 @@ export default function PerfisAcesso() {
                   activePermsCount += Object.values(p.permissoes.acoes || {}).filter(Boolean).length;
                 } else {
                   // Contar formato plano
-                  activePermsCount = Object.values(p.permissoes).filter(Boolean).length;
+                  activePermsCount = Object.values(expandReportPermissions(p.permissoes)).filter(Boolean).length;
                 }
               }
               const isBaseProfile = p.id === 'admin-profile-uuid-00000000000000000' || p.id === 'func-profile-uuid-000000000000000000';
@@ -677,15 +743,15 @@ export default function PerfisAcesso() {
             <div className="space-y-6 pt-4 border-t border-zinc-100 dark:border-zinc-850">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-2">
                 <h4 className="font-bold text-xs text-zinc-450 dark:text-zinc-500 uppercase tracking-wider">
-                  Definição de Acessos e Permissões Granulares
+                  Permissões de acesso
                 </h4>
-                <div className="w-full sm:w-72">
+                <div className="flex w-full items-center gap-2 sm:w-auto">
                   <Input 
                     type="text" 
-                    placeholder="Pesquisar permissão (ex: clientes, relatórios)..." 
+                    aria-label="Pesquisar permissão" placeholder="Pesquisar permissão..."
                     value={searchTerm} 
                     onChange={(e) => setSearchTerm(e.target.value)} 
-                    className="h-8 text-xs rounded-lg border-zinc-250 dark:border-zinc-800"
+                    className="h-9 min-w-0 text-xs sm:w-64 rounded-lg border-zinc-250 dark:border-zinc-800"
                   />
                 </div>
               </div>
@@ -694,13 +760,11 @@ export default function PerfisAcesso() {
                 {(() => {
                   const filteredGroups = permissionGroups.map(group => {
                     if (!searchTerm.trim()) return group;
-                    const normalizedSearch = searchTerm.toLowerCase();
+                    const normalizedSearch = normalizeSearch(searchTerm);
                     const matchedPermissions = group.permissions.filter(perm => 
-                      perm.label.toLowerCase().includes(normalizedSearch) ||
-                      perm.key.toLowerCase().includes(normalizedSearch) ||
-                      (perm.desc && perm.desc.toLowerCase().includes(normalizedSearch))
+                      [perm.label, perm.key, perm.category, perm.desc].some(text => text && normalizeSearch(text).includes(normalizedSearch))
                     );
-                    if (group.title.toLowerCase().includes(normalizedSearch)) {
+                    if (normalizeSearch(group.title).includes(normalizedSearch)) {
                       return group;
                     }
                     if (matchedPermissions.length > 0) {
@@ -721,6 +785,8 @@ export default function PerfisAcesso() {
                   }
 
                   return filteredGroups.map((group) => {
+                    if (group.reports) return <ReportPermissions key={group.title} items={group.permissions}
+                      permissions={form.permissoes} user={currentUser} onToggle={handleTogglePermission} />;
                     // Contar quantos itens ativos no grupo
                     const groupPermsKeys = group.permissions.map(p => p.key);
                     const activeInGroupCount = groupPermsKeys.filter(k => form.permissoes[k] === true).length;
@@ -761,38 +827,8 @@ export default function PerfisAcesso() {
                             }
 
                             return (
-                              <div 
-                                key={perm.key}
-                                onClick={() => {
-                                  if (!isDependencyLocked) {
-                                    handleTogglePermission(perm.key);
-                                  } else {
-                                    toast.info("Esta permissão de visualização não pode ser desativada pois há ações filhas ativas.");
-                                  }
-                                }}
-                                className={`flex items-start justify-between p-3 rounded-xl border cursor-pointer select-none transition-all duration-200 ${
-                                  hasAccess 
-                                    ? "bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800/80 text-emerald-950 dark:text-emerald-400 font-medium" 
-                                    : "bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-850/80 hover:bg-zinc-50/50 text-zinc-700 dark:text-zinc-350"
-                                } ${isDependencyLocked ? "opacity-90 cursor-not-allowed" : ""}`}
-                              >
-                                <div className="space-y-0.5 pr-2.5">
-                                  <span className="text-xs font-bold flex items-center gap-1.5">
-                                    {perm.label}
-                                    {isDependencyLocked && (
-                                      <span className="text-[9px] bg-emerald-100 dark:bg-emerald-900/50 text-emerald-700 dark:text-emerald-400 px-1 py-0.2 rounded font-semibold uppercase">Requerido</span>
-                                    )}
-                                  </span>
-                                  <span className="text-[10px] text-zinc-400 dark:text-zinc-500 block leading-tight font-normal">{perm.desc}</span>
-                                </div>
-                                <div className={`w-5.5 h-5.5 rounded-lg border flex items-center justify-center transition-colors shrink-0 mt-0.5 ${
-                                  hasAccess 
-                                    ? "bg-emerald-500 border-emerald-600 text-white" 
-                                    : "border-zinc-300 dark:border-zinc-700 bg-transparent"
-                                }`}>
-                                  {hasAccess && <Check className="w-3.5 h-3.5 stroke-[3.5]" />}
-                                </div>
-                              </div>
+                              <PermissionCard key={perm.key} perm={perm} hasAccess={hasAccess}
+                                isDependencyLocked={isDependencyLocked} onToggle={handleTogglePermission} />
                             );
                           })}
                         </div>
