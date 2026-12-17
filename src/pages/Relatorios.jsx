@@ -24,6 +24,116 @@ import { ResponsiveContainer, CartesianGrid, XAxis, YAxis, Tooltip as ChartToolt
 const fmtBRL = (n) => (n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const fmtDT = (s) => s ? formatAgendaDateTime(s) : "—";
 
+const ajudasComparativo = {
+  faturamento_total: "Quanto o salão faturou no período? Some os serviços dos atendimentos concluídos e os produtos das vendas pagas.",
+  receita_servicos: "Quanto renderam os serviços dos atendimentos concluídos? Some o valor de cada serviço realizado na data do atendimento.",
+  receita_produtos: "Quanto o salão faturou com produtos? Some os produtos das vendas pagas, usando a data da venda.",
+  quantidade_total: "Quantos atendimentos foram concluídos e quantas vendas foram pagas? Cada atendimento conta uma vez, mesmo com vários serviços.",
+  ticket_medio: "Quanto o salão faturou, em média, por atendimento ou venda? Divida o faturamento total pelo número de operações finalizadas.",
+  taxa_conversao: "A Taxa de Conversão mostra o percentual de atendimentos finalizados e vendas pagas dentro do período selecionado. Os registros cancelados não são considerados no cálculo."
+};
+
+const formatKpi = (key, value) => {
+  if (key === "taxa_conversao") return Number(value || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "%";
+  if (key === "quantidade_total") return Number(value || 0).toLocaleString("pt-BR");
+  return fmtBRL(value);
+};
+
+function ExemploIndicador({ indicador, periodo }) {
+  const p = periodo;
+  const numero = n => n.toLocaleString("pt-BR");
+  const resultado = <strong>{formatKpi(indicador, p[indicador])}</strong>;
+  const atendimentos = p.atendimentos_concluidos;
+  const vendas = p.vendas_pagas;
+  const finalizadas = p.operacoes_finalizadas;
+  const validas = p.operacoes_validas;
+  const quantidade = (n, singular, plural) => numero(n) + " " + (n === 1 ? singular : plural);
+  switch (indicador) {
+    case "faturamento_total":
+      return <>
+        <p>O salão faturou {fmtBRL(p.receita_servicos)} em serviços e {fmtBRL(p.receita_produtos)} em produtos.</p>
+        <p>{fmtBRL(p.receita_servicos)} + {fmtBRL(p.receita_produtos)} = {resultado}</p>
+      </>;
+    case "receita_servicos":
+      if (atendimentos == null) return <>A receita de serviços é de {resultado}.</>;
+      if (!atendimentos) return <>Nenhum atendimento foi concluído. A receita de serviços é de {resultado}.</>;
+      return <>Com {quantidade(atendimentos, "atendimento concluído", "atendimentos concluídos")}, o salão faturou {resultado} em serviços.</>;
+    case "receita_produtos":
+      if (vendas == null) return <>A receita de produtos é de {resultado}.</>;
+      if (!vendas) return <>Nenhuma venda foi paga. A receita de produtos é de {resultado}.</>;
+      return <>Com {quantidade(vendas, "venda paga", "vendas pagas")}, o salão faturou {resultado} em produtos.</>;
+    case "quantidade_total": {
+      if (!p.quantidade_total) return <>Nenhum atendimento foi concluído e nenhuma venda foi paga.</>;
+      if (atendimentos == null || vendas == null) return <>Total de operações finalizadas: {resultado}.</>;
+      const agrupadas = atendimentos + vendas - p.quantidade_total;
+      return <>
+        <p>O salão registrou {quantidade(atendimentos, "atendimento concluído", "atendimentos concluídos")} e {quantidade(vendas, "venda paga", "vendas pagas")}.</p>
+        {agrupadas > 0 && <p>Para evitar contar duas vezes, descontamos {quantidade(agrupadas, "venda vinculada", "vendas vinculadas")}.</p>}
+        <p>{numero(atendimentos)} + {numero(vendas)}{agrupadas > 0 && <> − {numero(agrupadas)}</>} = {resultado} {p.quantidade_total === 1 ? "operação" : "operações"}</p>
+      </>;
+    }
+    case "ticket_medio":
+      if (!p.quantidade_total) return <>Sem operações finalizadas para calcular a média.</>;
+      return <>
+        <p>O salão faturou {fmtBRL(p.faturamento_total)} em {quantidade(p.quantidade_total, "operação", "operações")}.</p>
+        <p>{fmtBRL(p.faturamento_total)} ÷ {numero(p.quantidade_total)} = {resultado} por operação</p>
+      </>;
+    case "taxa_conversao": {
+      if (validas == null || finalizadas == null) return <>A taxa de conversão é de {resultado}.</>;
+      if (!validas) return <>Sem registros válidos para calcular a taxa.</>;
+      const pendentes = validas - finalizadas;
+      const detalhar = atendimentos > 0 && vendas > 0 && atendimentos + vendas === finalizadas;
+      return <>
+        <p>
+          {validas === 1 ? (finalizadas ? "O único registro válido foi finalizado." : "O único registro válido ainda está pendente.") : <>
+            De {numero(validas)} registros válidos, {detalhar
+              ? <>{quantidade(atendimentos, "atendimento foi finalizado", "atendimentos foram finalizados")} e {quantidade(vendas, "venda foi paga", "vendas foram pagas")}</>
+              : quantidade(finalizadas, "foi finalizado", "foram finalizados")}.
+            {pendentes > 0 && <> {quantidade(pendentes, "registro ainda está pendente", "registros ainda estão pendentes")}.</>}
+          </>}
+        </p>
+        <p>{numero(finalizadas)} ÷ {numero(validas)} × 100 = {resultado}</p>
+      </>;
+    }
+    default:
+      return null;
+  }
+}
+
+function AjudaIndicador({ indicador, dados }) {
+  return (
+    <div className="space-y-2">
+      <p>{ajudasComparativo[indicador]}</p>
+      {indicador === "taxa_conversao" && <p>Divida os registros finalizados pelo total de registros válidos e multiplique por 100.</p>}
+      {dados?.atual && dados?.anterior && (
+        <div className="space-y-2 rounded-lg bg-zinc-50 p-2.5 text-xs leading-relaxed tabular-nums dark:bg-zinc-800">
+          <p className="font-semibold">Exemplo com os dados do relatório</p>
+          {["atual", "anterior"].map(periodo => {
+            const datas = dados.periodos?.[periodo];
+            return (
+              <div key={periodo} className="space-y-1 border-t border-zinc-200 pt-2 dark:border-zinc-700">
+                <p className="font-semibold text-[#456957] dark:text-[#B8D6C7]">
+                  {periodo === "atual" ? "Atual" : "Anterior"}
+                  {datas && <span className="ml-1 font-normal text-zinc-500 dark:text-zinc-300">{formatAgendaDate(datas.inicio)} a {formatAgendaDate(datas.fim)}</span>}
+                </p>
+                <ExemploIndicador indicador={indicador} periodo={dados[periodo]} />
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {indicador === "faturamento_total" && <p>Para saber quanto sobrou, ainda é preciso descontar custos, comissões e taxas.</p>}
+      {indicador === "receita_servicos" && <p>Se a cliente fez um corte e comprou um shampoo, aqui entra apenas o valor do corte.</p>}
+      {indicador === "receita_produtos" && <p>Se a cliente comprou o shampoo em março e pagou em abril, após o pagamento o valor entra em março.</p>}
+      {indicador === "quantidade_total" && <p>Um corte e um shampoo vendidos no mesmo atendimento contam como uma operação quando a venda está vinculada.</p>}
+      {indicador === "ticket_medio" && <p>Se a mesma cliente veio duas vezes, cada atendimento conta separadamente.</p>}
+      {indicador === "taxa_conversao" && (
+        <p><strong>Importante:</strong> os agendamentos futuros que fazem parte do período selecionado são considerados pendentes e podem reduzir a taxa de conversão.</p>
+      )}
+    </div>
+  );
+}
+
 const REPORT_PAGE_SIZE = 50;
 const splitRowsForPrint = (rows, firstPageSize = 27, followingPageSize = 42) => {
   if (!rows?.length) return [];
@@ -783,12 +893,12 @@ export default function Relatorios() {
       ? "text-emerald-700 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-950/40"
       : "text-rose-700 bg-rose-50 dark:text-rose-400 dark:bg-rose-950/40";
     const kpis = [
-      { key: "faturamento_total", label: "Faturamento Total", description: "Soma da receita de serviços concluídos e produtos pagos no período.", icon: Banknote, money: true },
-      { key: "receita_servicos", label: "Receita de Serviços", description: "Valor dos atendimentos concluídos, considerando a data do atendimento.", icon: Scissors, money: true },
-      { key: "receita_produtos", label: "Receita de Produtos", description: "Valor das vendas pagas de produtos, considerando a data da venda.", icon: Package, money: true },
-      { key: "quantidade_total", label: "Atendimentos / Vendas", description: "Total de atendimentos concluídos e vendas pagas. Um atendimento com serviço e produto é contado uma única vez.", icon: ClipboardList, money: false },
-      { key: "ticket_medio", label: "Ticket Médio", description: "Faturamento total dividido pela quantidade de atendimentos e vendas contabilizados.", icon: TrendingUp, money: true },
-      { key: "taxa_conversao", label: "Taxa de Conversão", description: "Percentual de operações concluídas ou pagas em relação às operações não canceladas registradas. É um indicador operacional, não uma conversão de leads.", icon: Percent, money: false, suffix: "%" }
+      { key: "faturamento_total", label: "Faturamento Total", icon: Banknote, money: true },
+      { key: "receita_servicos", label: "Receita de Serviços", icon: Scissors, money: true },
+      { key: "receita_produtos", label: "Receita de Produtos", icon: Package, money: true },
+      { key: "quantidade_total", label: "Atendimentos / Vendas", icon: ClipboardList, money: false },
+      { key: "ticket_medio", label: "Ticket Médio", icon: TrendingUp, money: true },
+      { key: "taxa_conversao", label: "Taxa de Conversão", icon: Percent, money: false, suffix: "%" }
     ];
     const dateRangeLabel = (range) => `${formatAgendaDate(range?.inicio)} a ${formatAgendaDate(range?.fim)}`;
     const metricKey = comparativoMetric === "quantidade" ? "quantidade" : "faturamento";
@@ -970,7 +1080,7 @@ export default function Relatorios() {
           <div className="space-y-1">
             <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-300">Atual: {dateRangeLabel(data.periodos?.atual)}</p>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">Anterior: {dateRangeLabel(data.periodos?.anterior)}</p>
-            <p className="max-w-3xl text-[10px] leading-relaxed text-zinc-400">Receitas incluem atendimentos concluídos e vendas pagas. A conversão é operacional e considera operações concluídas/pagas sobre operações não canceladas registradas; não mede leads ou visitantes.</p>
+            <p className="max-w-3xl text-[10px] leading-relaxed text-zinc-400">A receita inclui atendimentos concluídos e vendas pagas. A taxa de conversão indica o percentual de registros finalizados, excluindo os cancelados.</p>
             {(comparativoDrilldown.id || comparativoColaborador !== "todos" || comparativoTipo !== "todos") && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <span className="rounded-full bg-[#EAF0EE] px-2.5 py-1 text-[10px] font-semibold text-[#49675B] dark:bg-zinc-800 dark:text-[#B8D6C7]">
@@ -990,7 +1100,7 @@ export default function Relatorios() {
           {kpis.map((metric) => {
             const values = data.resumo?.[metric.key] || { anterior: 0, atual: 0, variacao: 0 };
             const Icon = metric.icon;
-            const format = (value) => metric.money ? fmtBRL(value) : `${Number(value || 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}${metric.suffix || ""}`;
+            const format = value => formatKpi(metric.key, value);
             return (
               <div key={metric.key} className="rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
                 <div className="mb-3 flex items-start justify-between gap-2">
@@ -1002,9 +1112,9 @@ export default function Relatorios() {
                           <HelpCircle className="h-4 w-4" />
                         </button>
                       </PopoverTrigger>
-                      <PopoverContent side="top" align="start" className="max-w-[280px] border-zinc-200 bg-white text-sm leading-relaxed text-zinc-800 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
+                      <PopoverContent side="top" align="start" collisionPadding={12} className="w-[340px] max-w-[calc(100vw-24px)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto border-zinc-200 bg-white text-sm leading-relaxed text-zinc-800 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
                         <p className="mb-1 font-semibold">{metric.label}</p>
-                        <p>{metric.description}</p>
+                        <AjudaIndicador indicador={metric.key} dados={data} />
                       </PopoverContent>
                     </Popover>
                   </div>
@@ -2872,7 +2982,7 @@ export default function Relatorios() {
                       </DialogTitle>
                     </DialogHeader>
                     <div className="mt-4 border-t border-zinc-100 dark:border-zinc-800 pt-4">
-                      {renderHelpContent(selectedReport)}
+                      {renderHelpContent(selectedReport, isGenerated && !loadingReport && !reportError ? comparativoDesempenho : null)}
                     </div>
                   </DialogContent>
                 </Dialog>
@@ -6744,24 +6854,25 @@ const HelpSection = ({ title, children }) => (
   </div>
 );
 
-const renderHelpContent = (reportId) => {
+const renderHelpContent = (reportId, comparativo) => {
   switch (reportId) {
     case "comparativo_desempenho":
       return (
         <div className="space-y-4 py-2 text-zinc-700 dark:text-zinc-300">
           <HelpSection title="Objetivo do Relatório">
-            <p>Compara o desempenho de serviços e produtos em dois intervalos, com indicadores, gráficos interativos e análise detalhada por item.</p>
+            <p>Compare dois períodos para entender se o faturamento mudou porque o salão realizou mais atendimentos e vendas ou porque o valor médio por operação mudou.</p>
+            <p>Abra o ícone de ajuda de cada indicador para conferir os valores dos dois períodos. Os valores dos cartões seguem os filtros selecionados.</p>
           </HelpSection>
           <HelpSection title="Critérios e filtros">
             <p>Serviços usam a data do atendimento e consideram registros concluídos. Produtos usam a data da venda e consideram vendas pagas. O filtro profissional inclui o profissional/auxiliar do serviço e o vendedor do produto.</p>
-            <p>O faturamento é separado por item. Quando a venda de produto foi criada a partir de um atendimento, o vínculo permite contar a operação uma vez no ticket e nos totais de quantidade.</p>
+            <p>Quando uma venda está vinculada a um atendimento, os dois valores entram no faturamento, mas a quantidade e o ticket médio consideram uma única operação.</p>
           </HelpSection>
           <HelpSection title="Interatividade e exportação">
             <p>Clique nas fatias ou barras de mix, categorias, ranking e equipe para detalhar os indicadores e a tabela. Use “Voltar à visão geral” para remover o detalhamento imediatamente, mantendo os períodos e filtros escolhidos.</p>
             <p>O Excel inclui abas de visão geral, itens detalhados, equipe, categorias, ranking e evolução. O PDF abre uma versão própria para impressão com os indicadores, filtros e tabelas do relatório.</p>
           </HelpSection>
-          <HelpSection title="Taxa de conversão">
-            <p>É uma taxa operacional calculada como operações concluídas/pagas dividido por operações não canceladas registradas. O sistema não possui dados de leads ou visitantes, portanto ela não representa conversão comercial de marketing.</p>
+          <HelpSection title="Taxa de Conversão">
+            <AjudaIndicador indicador="taxa_conversao" dados={comparativo} />
           </HelpSection>
         </div>
       );
