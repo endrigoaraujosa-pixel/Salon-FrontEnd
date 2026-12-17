@@ -218,11 +218,15 @@ export default function Relatorios() {
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState("dre");
   const mensal = tab === "faturamento_mensal";
-  const [from, setFromState] = useState(firstDayMonth);
-  const [to, setToState] = useState(todayStr);
+  const inicioPadrao = useState(firstDayMonth);
+  const fimPadrao = useState(todayStr);
+  const inicioMensal = useState(() => todayStr().slice(0, 4) + "-01-01");
+  const fimMensal = useState(todayStr);
   const [meses, setMeses] = useState([]);
-  const setFrom = (valor) => { setFromState(valor); if (mensal) setMeses([]); };
-  const setTo = (valor) => { setToState(valor); if (mensal) setMeses([]); };
+  const [from, alterarInicio] = mensal ? inicioMensal : inicioPadrao;
+  const [to, alterarFim] = mensal ? fimMensal : fimPadrao;
+  const setFrom = (valor) => { alterarInicio(valor); if (mensal) setMeses([]); };
+  const setTo = (valor) => { alterarFim(valor); if (mensal) setMeses([]); };
   const opcoesMes = React.useMemo(() => mensal ? mesesDoPeriodo(from, to) : [], [mensal, from, to]);
   const [dre, setDre] = useState(null);
   const [caixa, setCaixa] = useState(null);
@@ -489,14 +493,19 @@ export default function Relatorios() {
     };
   }, [selectedReport, filterAttempt]);
 
-  // Reinicia o filtro de data para o padrão (1º dia do mês até hoje) ao acessar qualquer relatório.
+  // Reinicia o filtro de data para o padrão ao acessar qualquer relatório, mantendo Faturamento Mensal por ano/meses.
   useEffect(() => {
     if (!selectedReport) return;
     const start = firstDayMonth();
     const end = todayStr();
-    setFromState(start);
-    setToState(end);
-    setMeses([]);
+    if (selectedReport === "faturamento_mensal") {
+      inicioMensal[1](end.slice(0, 4) + "-01-01");
+      fimMensal[1](end);
+      setMeses([]);
+      return;
+    }
+    inicioPadrao[1](start);
+    fimPadrao[1](end);
     setComparativoAtualInicio(start);
     setComparativoAtualFim(end);
     setComparativoAnteriorInicio(shiftDateByMonths(start, -1));
