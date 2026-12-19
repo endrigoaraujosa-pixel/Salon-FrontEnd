@@ -1,3 +1,4 @@
+import { AvisoEmailCliente, useEmailCliente } from "../components/AvisoEmailCliente";
 import usePageLoad from "../hooks/usePageLoad";
 import PageLoadState from "../components/PageLoadState";
 import React, { useEffect, useState, useRef } from "react";
@@ -10,7 +11,7 @@ import { Textarea } from "../components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "../components/ui/dialog";
 import { Users, Plus, Edit2, Trash2, Search, History, Printer, TrendingUp, Calendar, List, Loader2, AlertCircle, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import AuditModal from "../components/AuditModal";
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "../components/ui/tooltip";
@@ -36,8 +37,13 @@ const formatPhone = (val) => {
 
 export default function Clientes() {
   const { pageLoading, pageError, pageInitialized, runPageLoad } = usePageLoad();
-  const [list, setList] = useState([]);
-  const [q, setQ] = useState("");
+  const { state } = useLocation();
+  const busca = state?.clientes?.busca ?? "";
+  const currentPage = state?.clientes?.pagina ?? 1;
+  const [q, setQ] = useState(busca);
+  const [dados, setDados] = useState({ clientes: [], total: 0, quantidade: 0, pagina: 1 });
+  const [saving, setSaving] = useState(false);
+  const [revision, refresh] = React.useReducer(n => n + 1, 0);
   const [open, setOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -64,6 +70,7 @@ export default function Clientes() {
   const [duplicateConfirm, setDuplicateConfirm] = useState({ open: false, message: "", resolve: null });
   const [whatsappStatus, setWhatsappStatus] = useState(null); // null, 'checking', 'exists', 'not_exists', 'error'
   const nomeInputRef = useRef(null);
+  const emailCliente = useEmailCliente(form.email, open);
   const nav = useNavigate();
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
@@ -71,8 +78,6 @@ export default function Clientes() {
   const canEdit = isAdmin || user?.perfil?.permissoes?.["clientes.editar"] === true;
   const canDelete = isAdmin || user?.perfil?.permissoes?.["clientes.excluir"] === true;
 
-  // Controle de Paginação
-  const [currentPage, setCurrentPage] = useState(1);
 
   // Crédito de Clientes States
   const [trabalharCredito, setTrabalharCredito] = useState(false);
@@ -169,8 +174,29 @@ export default function Clientes() {
   const [rankingType, setRankingType] = useState("consumo");
   const [empresa, setEmpresa] = useState(null);
 
-  const load = () => {
-    runPageLoad(() => http.get("/clientes").then((r) => setList(r.data)));
+  const load = () => refresh();
+  const setCurrentPage = (pagina, termo = busca) => {
+    nav("/clientes", { replace: true, state: { ...state, clientes: { pagina, busca: termo } } });
+  };
+
+  useEffect(() => {
+    if (q === busca) return;
+    const timer = setTimeout(() => setCurrentPage(1, q), 250);
+    return () => clearTimeout(timer);
+  }, [q, busca]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    runPageLoad(async () => {
+      const { data } = await http.get("/clientes", {
+        params: { pagina: currentPage, busca }, signal: controller.signal
+      });
+      if (!controller.signal.aborted) setDados(data);
+    });
+    return () => controller.abort();
+  }, [currentPage, busca, revision, runPageLoad]);
+
+  useEffect(() => {
     http.get("/configuracoes/empresa").then((r) => setEmpresa(r.data)).catch(() => { });
     http.get("/configuracoes/sistema").then((r) => {
       if (r.data) {
@@ -178,8 +204,14 @@ export default function Clientes() {
         setTrabalharCredito(!!r.data.trabalhar_credito_cliente);
       }
     }).catch(() => { });
+  }, []);
+
+  const handleFormOpenChange = (nextOpen) => {
+    setOpen(nextOpen);
+    setNameError(false);
+    setWhatsappStatus(null);
+    if (!nextOpen) setForm(blank);
   };
-  useEffect(() => { load(); }, []);
 
   const save = async () => {
     if (!form.nome || !form.nome.trim()) {
@@ -188,6 +220,8 @@ export default function Clientes() {
       nomeInputRef.current?.focus();
       return;
     }
+
+    if (!emailCliente.validar()) return;
 
     let cleanPhoneDigits = "";
     if (form.telefone) {
@@ -200,46 +234,28 @@ export default function Clientes() {
       }
     }
 
-    const cleanNameInput = form.nome.trim().toLowerCase();
-    const duplicateName = list.find(c =>
-      c.id !== form.id &&
-      (c.nome || "").trim().toLowerCase() === cleanNameInput
-    );
-
-    let duplicatePhone = null;
-    if (cleanPhoneDigits) {
-      duplicatePhone = list.find(c =>
-        c.id !== form.id &&
-        (c.telefone || "").replace(/\D/g, "") === cleanPhoneDigits
-      );
-    }
-
-    if (permitirClienteDuplicado) {
-      if (duplicateName) {
-        const confirmName = await showDuplicateConfirm("Já existe um cliente cadastrado com esse nome. Deseja continuar mesmo assim?");
-        if (!confirmName) return;
-      }
-      if (duplicatePhone) {
-        const confirmPhone = await showDuplicateConfirm(`Já existe um cliente cadastrado com este número de telefone. O cliente é: ${duplicatePhone.nome}. Deseja continuar mesmo assim?`);
-        if (!confirmPhone) return;
-      }
-    } else {
-      if (duplicateName) {
-        toast.error("Já existe um cliente cadastrado com esse nome.");
-        return;
-      }
-      if (duplicatePhone) {
-        toast.error(`Já existe um cliente cadastrado com este número de telefone (${duplicatePhone.nome}).`);
-        return;
-      }
-    }
-
+    if (saving) return;
+    setSaving(true);
     try {
+      if (permitirClienteDuplicado) {
+        const { data: { duplicateName, duplicatePhone } } = await http.post("/clientes/verificar-duplicidade", {
+          id: form.id, nome: form.nome, telefone: form.telefone
+        });
+        if (duplicateName) {
+          const confirmName = await showDuplicateConfirm("Já existe um cliente cadastrado com esse nome. Deseja continuar mesmo assim?");
+          if (!confirmName) return;
+        }
+        if (duplicatePhone) {
+          const confirmPhone = await showDuplicateConfirm(`Já existe um cliente cadastrado com este número de telefone. O cliente é: ${duplicatePhone.nome}. Deseja continuar mesmo assim?`);
+          if (!confirmPhone) return;
+        }
+      }
       if (form.id) await http.put(`/clientes/${form.id}`, form);
       else await http.post("/clientes", form);
       toast.success("Cliente salvo");
-      setOpen(false); setForm(blank); load();
-    } catch (e) { toast.error(e.response?.data?.detail || "Erro ao salvar"); }
+      handleFormOpenChange(false);
+      load();
+    } catch (e) { toast.error(e.response?.data?.detail || "Erro ao salvar"); } finally { setSaving(false); }
   };
 
   const showDuplicateConfirm = (message) => {
@@ -579,18 +595,9 @@ export default function Clientes() {
     }
   };
 
-  const normalizeText = (str) => !str ? "" : str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const filtered = list.filter((c) => normalizeText(c.nome).includes(normalizeText(q)) || c.telefone?.includes(q));
-
-  // Resetar página atual quando a busca (q) mudar
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [q]);
-
   const itemsPerPage = 50;
-  const totalPages = Math.ceil(filtered.length / itemsPerPage);
-  const activePage = Math.min(Math.max(1, currentPage), Math.max(1, totalPages));
-  const paginatedItems = filtered.slice((activePage - 1) * itemsPerPage, activePage * itemsPerPage);
+  const { clientes: paginatedItems, quantidade, pagina: activePage } = dados;
+  const totalPages = Math.ceil(quantidade / itemsPerPage);
 
   if (!pageInitialized || pageError) return <div className="p-6"><PageLoadState loading={pageLoading} error={pageError} onRetry={() => load()} /></div>;
 
@@ -603,7 +610,7 @@ export default function Clientes() {
           <span className="flex items-center gap-2">
             Clientes
             <span className="text-xs font-normal text-zinc-400 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 px-2 py-0.5 rounded-full">
-              {list.length} cadastrados
+              {dados.total} cadastrados
             </span>
           </span>
         }
@@ -622,7 +629,7 @@ export default function Clientes() {
               <Printer className="w-4 h-4" /> Emitir PDF
             </Button>
 
-            <Dialog open={open} onOpenChange={(v) => { setOpen(v); setNameError(false); setWhatsappStatus(null); if (!v) setForm(blank); }}>
+            <Dialog open={open} onOpenChange={handleFormOpenChange}>
               {canCreate && (
                 <Button onClick={() => setOpen(true)} data-testid="add-cliente-btn" className="flex-1 sm:flex-initial bg-[#84A59D] hover:bg-[#6F9189] text-white font-bold h-10 flex items-center justify-center gap-1.5">
                   <Plus className="w-4 h-4" /> Novo cliente
@@ -700,9 +707,10 @@ export default function Clientes() {
                       {whatsappStatus === "error" && <span className="text-[11px] text-rose-500 font-medium mt-1 block">Erro ao verificar WhatsApp</span>}
                     </div>
                     <div>
-                      <Label className="font-semibold text-zinc-700 dark:text-zinc-300">Email</Label>
-                      <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="h-10 mt-1 dark:bg-zinc-950" />
+                      <Label htmlFor="email-cliente" className="font-semibold text-zinc-700 dark:text-zinc-300">E-mail (opcional)</Label>
+                      <Input {...emailCliente.input} type="email" placeholder="cliente@email.com" value={form.email ?? ""} onChange={(e) => setForm({ ...form, email: e.target.value })} className="h-10 mt-1 dark:bg-zinc-950" />
                     </div>
+                    {emailCliente.visivel && <div className="sm:col-span-2"><AvisoEmailCliente /></div>}
                   </div>
                   <div>
                     <Label className="font-semibold text-zinc-700 dark:text-zinc-300">Data nascimento</Label>
@@ -721,7 +729,7 @@ export default function Clientes() {
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => setOpen(false)}
+                    onClick={() => handleFormOpenChange(false)}
                     className="w-full sm:w-auto h-10 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 font-semibold"
                   >
                     Cancelar
@@ -729,6 +737,7 @@ export default function Clientes() {
                   <Button
                     data-testid="save-cliente-btn"
                     onClick={save}
+                    disabled={saving}
                     className="w-full sm:w-auto bg-[#84A59D] hover:bg-[#6F9189] text-white font-bold h-10"
                   >
                     Salvar
@@ -755,7 +764,7 @@ export default function Clientes() {
         </Button>
       </div>
 
-      {pageLoading || pageError ? <PageLoadState loading={pageLoading} error={pageError} onRetry={() => load()} /> : filtered.length === 0 ? (
+      {pageLoading || pageError ? <PageLoadState loading={pageLoading} error={pageError} onRetry={() => load()} /> : quantidade === 0 ? (
         <EmptyState icon={Users} title="Nenhum cliente" hint="Cadastre seu primeiro cliente para começar." />
       ) : (
         <>
@@ -826,7 +835,7 @@ export default function Clientes() {
                                   <Button
                                     size="sm"
                                     variant="ghost"
-                                    onClick={() => nav(`/clientes/credito/extrato?clienteId=${c.id}`)}
+                                    onClick={() => nav(`/clientes/credito/extrato?clienteId=${c.id}`, { state: { daListagem: true } })}
                                     className="text-[#84A59D] hover:text-[#6F9189] dark:text-[#84A59D] p-2 h-8 w-8"
                                   >
                                     <TrendingUp className="w-4 h-4" />
@@ -976,7 +985,7 @@ export default function Clientes() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => nav(`/clientes/credito/extrato?clienteId=${c.id}`)}
+                        onClick={() => nav(`/clientes/credito/extrato?clienteId=${c.id}`, { state: { daListagem: true } })}
                         className="flex-1 min-w-[76px] h-11 px-2 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300"
                       >
                         <TrendingUp className="w-3.5 h-3.5" /> Extrato
@@ -1045,15 +1054,15 @@ export default function Clientes() {
           {totalPages > 1 && (
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-xs select-none">
               <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">
-                Exibindo <span className="font-semibold text-zinc-800 dark:text-zinc-200">{Math.min(filtered.length, (activePage - 1) * itemsPerPage + 1)}</span> a{" "}
-                <span className="font-semibold text-zinc-800 dark:text-zinc-200">{Math.min(filtered.length, activePage * itemsPerPage)}</span> de{" "}
-                <span className="font-semibold text-zinc-800 dark:text-zinc-200">{filtered.length}</span> registros
+                Exibindo <span className="font-semibold text-zinc-800 dark:text-zinc-200">{Math.min(quantidade, (activePage - 1) * itemsPerPage + 1)}</span> a{" "}
+                <span className="font-semibold text-zinc-800 dark:text-zinc-200">{Math.min(quantidade, activePage * itemsPerPage)}</span> de{" "}
+                <span className="font-semibold text-zinc-800 dark:text-zinc-200">{quantidade}</span> registros
               </span>
               <div className="flex items-center gap-1.5 flex-wrap">
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                  onClick={() => setCurrentPage(activePage - 1)}
                   disabled={activePage === 1}
                   className="h-8 px-2.5 text-xs font-semibold gap-1 dark:border-zinc-800"
                 >
@@ -1125,7 +1134,7 @@ export default function Clientes() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                  onClick={() => setCurrentPage(activePage + 1)}
                   disabled={activePage === totalPages}
                   className="h-8 px-2.5 text-xs font-semibold gap-1 dark:border-zinc-800"
                 >

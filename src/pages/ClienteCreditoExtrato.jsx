@@ -1,6 +1,6 @@
 import '../styles/mobile-records.css';
 import React, { useEffect, useState } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import http from "../api";
 import { useAuth } from "../auth";
 import { PageHeader } from "../components/Page";
@@ -21,6 +21,7 @@ import {
 export default function ClienteCreditoExtrato() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const { user } = useAuth();
   
   const [loading, setLoading] = useState(true);
@@ -162,7 +163,7 @@ export default function ClienteCreditoExtrato() {
       {/* Back Button */}
       <Button 
         variant="ghost" 
-        onClick={() => navigate("/clientes")} 
+        onClick={() => navigate(state?.daListagem ? -1 : "/clientes")}
         className="mb-4 text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
       >
         <ArrowLeft className="w-4 h-4 mr-1" /> Voltar para Clientes
