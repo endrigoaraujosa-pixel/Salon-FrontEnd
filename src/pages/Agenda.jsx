@@ -1,3 +1,4 @@
+import { AvisoEmailCliente, useEmailCliente } from "../components/AvisoEmailCliente";
 import PageLoadState from "../components/PageLoadState";
 import usePageLoad from "../hooks/usePageLoad";
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -429,6 +430,7 @@ export default function Agenda() {
   const [clientWhatsappStatus, setClientWhatsappStatus] = useState(null); // null, 'checking', 'exists', 'not_exists', 'error'
   const [duplicateConfirm, setDuplicateConfirm] = useState({ open: false, message: "", resolve: null });
   const clientNomeInputRef = useRef(null);
+  const emailCliente = useEmailCliente(clientForm.email, openNewClient);
 
   const [conflictConfirmOpen, setConflictConfirmOpen] = useState(false);
   const [conflictMessage, setConflictMessage] = useState("");
@@ -1246,6 +1248,8 @@ export default function Agenda() {
       clientNomeInputRef.current?.focus();
       return;
     }
+
+    if (!emailCliente.validar()) return;
 
     let cleanPhoneDigits = "";
     if (clientForm.telefone) {
@@ -2705,7 +2709,7 @@ export default function Agenda() {
           if (!v) setClientForm({ nome: "", telefone: "", email: "" });
         }}
       >
-        <DialogContent className="dialog-content w-[95vw] max-w-[95vw] sm:max-w-md p-5 sm:p-6 rounded-2xl dark:bg-zinc-900 dark:border-zinc-800" style={{ maxWidth: "26rem" }} aria-describedby="dialog-novo-cliente">
+        <DialogContent className="dialog-content w-[95vw] max-w-[95vw] sm:max-w-md max-h-[85dvh] overflow-y-auto p-5 sm:p-6 rounded-2xl dark:bg-zinc-900 dark:border-zinc-800" style={{ maxWidth: "26rem" }} aria-describedby="dialog-novo-cliente">
           <DialogHeader className="dialog-header">
             <DialogTitle className="dialog-title">Novo Cliente</DialogTitle>
           </DialogHeader>
@@ -2746,16 +2750,18 @@ export default function Agenda() {
               {clientWhatsappStatus === "error" && <span className="text-[11px] text-rose-500 font-medium mt-1 block">Erro ao verificar WhatsApp</span>}
             </div>
             <div className="form-group mb-4">
-              <Label className="form-label">Email</Label>
+              <Label htmlFor="email-cliente" className="form-label">E-mail (opcional)</Label>
               <Input
                 type="email"
                 placeholder="cliente@email.com"
+                {...emailCliente.input}
                 value={clientForm.email}
                 onChange={(e) => setClientForm({ ...clientForm, email: e.target.value })}
                 disabled={savingClient}
                 className="form-input"
               />
             </div>
+            {emailCliente.visivel && <AvisoEmailCliente />}
           </div>
           <DialogFooter className="flex justify-end gap-2 mt-4 pt-4 border-t">
             <Button
