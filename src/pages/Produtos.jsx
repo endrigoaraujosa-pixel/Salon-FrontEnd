@@ -1,3 +1,4 @@
+import { groupCatalog, normalizeText } from "../lib/groupCatalog";
 import usePageLoad from "../hooks/usePageLoad";
 import PageLoadState from "../components/PageLoadState";
 import React, { useEffect, useState } from "react";
@@ -19,7 +20,6 @@ import { useAuth } from "../auth";
 
 const blank = { nome: "", categoria: "", categoria_id: "", unidade_medida: "un", quantidade_estoque: 0, estoque_minimo: 5, custo_unitario: 0, preco_venda: 0, fornecedor: "", ativo: true, comissao: 0, quantidade_por_unidade: 0, unidade_medida_insumo: "un", uso_exclusivo_servicos: false, ocultar_insumos: false };
 const fmtBRL = (n) => (n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const normalizeText = (str) => !str ? "" : str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export default function Produtos() {
   const { pageLoading, pageError, pageInitialized, runPageLoad } = usePageLoad();
@@ -498,36 +498,11 @@ export default function Produtos() {
     setCollapsedCategories({});
   };
 
-  const filteredList = list.filter((p) => {
-    const matchesSearch = normalizeText(p.nome).includes(normalizeText(searchQuery)) || 
-      (p.fornecedor && normalizeText(p.fornecedor).includes(normalizeText(searchQuery)));
-    const matchesCategory =
-      selectedCategoryFilter === "all" ||
-      (selectedCategoryFilter === "none" && !p.categoria_id) ||
-      p.categoria_id === selectedCategoryFilter;
-    return matchesSearch && matchesCategory;
-  });
 
-  const groupedProducts = [];
-  categorias.forEach(c => {
-    const products = filteredList.filter(p => p.categoria_id === c.id);
-    if (products.length > 0) {
-      groupedProducts.push({
-        id: c.id,
-        nome: c.nome,
-        products: products
-      });
-    }
-  });
-
-  const uncategorized = filteredList.filter(p => !p.categoria_id || !categorias.some(c => c.id === p.categoria_id));
-  if (uncategorized.length > 0) {
-    groupedProducts.push({
-      id: "none",
-      nome: "Sem Categoria",
-      products: uncategorized
-    });
-  }
+  const groupedProducts = React.useMemo(
+    () => groupCatalog(list, categorias, searchQuery, selectedCategoryFilter, "fornecedor"),
+    [list, categorias, searchQuery, selectedCategoryFilter]
+  );
 
   if (!pageInitialized || pageError) return <div className="p-6"><PageLoadState loading={pageLoading} error={pageError} onRetry={() => load()} /></div>;
 
@@ -908,7 +883,7 @@ export default function Produtos() {
                       {group.nome}
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] sm:text-xs font-semibold bg-[#84A59D]/10 dark:bg-[#84A59D]/20 text-[#84A59D] rounded-full">
-                      {group.products.length} {group.products.length === 1 ? "produto" : "produtos"}
+                      {group.items.length} {group.items.length === 1 ? "produto" : "produtos"}
                     </span>
                   </div>
                   
@@ -938,7 +913,7 @@ export default function Produtos() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 text-zinc-700 dark:text-zinc-300">
-                          {group.products.map((p) => {
+                          {group.items.map((p) => {
                             const baixo = p.quantidade_estoque <= p.estoque_minimo;
                             return (
                               <tr key={p.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-900/50 transition-colors">
@@ -1006,7 +981,7 @@ export default function Produtos() {
 
                     {/* Mobile Card List View */}
                     <div className="block md:hidden space-y-4">
-                      {group.products.map((p) => {
+                      {group.items.map((p) => {
                         const baixo = p.quantidade_estoque <= p.estoque_minimo;
                         return (
                           <div 

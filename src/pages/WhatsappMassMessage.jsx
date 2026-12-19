@@ -213,7 +213,7 @@ export default function WhatsappMassMessage() {
   const loadClientes = useCallback(async () => {
     setLoadingClientes(true);
     try {
-      const res = await http.get("/clientes", { params: { limit: 9999 } });
+      const res = await http.get("/clientes", { params: { resumo: "contato" } });
       const lista = (res.data?.data || res.data || []).filter(c => c.telefone && c.telefone.trim() !== "");
       setClientes(lista);
       setSelectedIds(lista.map(c => c.id));
@@ -304,9 +304,11 @@ export default function WhatsappMassMessage() {
   };
 
   // ── Clientes filtrados ────────────────────────────────────────────────────
-  const clientesFiltrados = clientes.filter(c =>
-    !filtroCliente || c.nome.toLowerCase().includes(filtroCliente.toLowerCase())
-  );
+  const clientesFiltrados = React.useMemo(() => {
+    if (!filtroCliente) return clientes;
+    const termo = filtroCliente.toLowerCase();
+    return clientes.filter(c => c.nome.toLowerCase().includes(termo));
+  }, [clientes, filtroCliente]);
 
   const totalClientPages = Math.max(1, Math.ceil(clientesFiltrados.length / CLIENTS_PER_PAGE));
   const clientesPaginados = clientesFiltrados.slice((clientPage - 1) * CLIENTS_PER_PAGE, clientPage * CLIENTS_PER_PAGE);

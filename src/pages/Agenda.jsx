@@ -1302,7 +1302,7 @@ export default function Agenda() {
       const newClient = res.data;
       toast.success("Cliente cadastrado com sucesso!");
 
-      const r = await http.get("/clientes");
+      const r = await http.get("/clientes", { params: { resumo: "agenda" } });
       setClientes(r.data || []);
 
       setForm(f => ({ ...f, cliente_id: newClient.id }));
@@ -1407,7 +1407,7 @@ export default function Agenda() {
   const [initialized, setInitialized] = useState(false);
   const details = usePageLoad();
   const loadDetails = () => details.runPageLoad(() => Promise.all([
-      http.get("/clientes").then((r) => setClientes(r.data || [])),
+      http.get("/clientes", { params: { resumo: "agenda" } }).then((r) => setClientes(r.data || [])),
       http.get("/categorias").then((r) => setCategorias(r.data || [])),
       http.get("/produtos").then((r) => setProdutos(r.data || [])),
   ]));

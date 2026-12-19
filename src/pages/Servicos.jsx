@@ -1,3 +1,4 @@
+import { groupCatalog, normalizeText } from "../lib/groupCatalog";
 import usePageLoad from "../hooks/usePageLoad";
 import PageLoadState from "../components/PageLoadState";
 import React, { useEffect, useState } from "react";
@@ -19,7 +20,6 @@ import { useAuth } from "../auth";
 
 const blank = { nome: "", categoria_id: "", duracao_minutos: 60, valor: 0, descricao: "", ativo: true, produtos_vinculados: [], disponivel_online: true };
 const fmtBRL = (n) => (n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const normalizeText = (str) => !str ? "" : str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 export default function Servicos() {
   const { pageLoading, pageError, pageInitialized, runPageLoad } = usePageLoad();
@@ -157,15 +157,6 @@ export default function Servicos() {
     });
   };
 
-  const filteredList = list.filter((s) => {
-    const matchesSearch = normalizeText(s.nome).includes(normalizeText(searchQuery)) || 
-      (s.descricao && normalizeText(s.descricao).includes(normalizeText(searchQuery)));
-    const matchesCategory =
-      selectedCategoryFilter === "all" ||
-      (selectedCategoryFilter === "none" && !s.categoria_id) ||
-      s.categoria_id === selectedCategoryFilter;
-    return matchesSearch && matchesCategory;
-  });
 
   const toggleCategory = (catId) => {
     setCollapsedCategories(prev => ({
@@ -543,26 +534,10 @@ export default function Servicos() {
     setReportOpen(false);
   };
 
-  const groupedServices = [];
-  categorias.forEach(c => {
-    const services = filteredList.filter(s => s.categoria_id === c.id);
-    if (services.length > 0) {
-      groupedServices.push({
-        id: c.id,
-        nome: c.nome,
-        services: services
-      });
-    }
-  });
-
-  const uncategorized = filteredList.filter(s => !s.categoria_id || !categorias.some(c => c.id === s.categoria_id));
-  if (uncategorized.length > 0) {
-    groupedServices.push({
-      id: "none",
-      nome: "Sem Categoria",
-      services: uncategorized
-    });
-  }
+  const groupedServices = React.useMemo(
+    () => groupCatalog(list, categorias, searchQuery, selectedCategoryFilter, "descricao"),
+    [list, categorias, searchQuery, selectedCategoryFilter]
+  );
 
   if (!pageInitialized || pageError) return <div className="p-6"><PageLoadState loading={pageLoading} error={pageError} onRetry={() => load()} /></div>;
 
@@ -757,7 +732,7 @@ export default function Servicos() {
                       {group.nome}
                     </h3>
                     <span className="px-2 py-0.5 text-[10px] sm:text-xs font-semibold bg-[#84A59D]/10 dark:bg-[#84A59D]/20 text-[#84A59D] rounded-full">
-                      {group.services.length} {group.services.length === 1 ? "serviço" : "serviços"}
+                      {group.items.length} {group.items.length === 1 ? "serviço" : "serviços"}
                     </span>
                   </div>
                   
@@ -774,7 +749,7 @@ export default function Servicos() {
                 {/* Grid de Serviços */}
                 {!isCollapsed && (
                   <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4 mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800/60 fade-in">
-                    {group.services.map((s) => (
+                    {group.items.map((s) => (
                       <div 
                         key={s.id} 
                         className="bg-white dark:bg-zinc-900/40 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 hover:shadow-md transition-all flex flex-col justify-between h-full gap-3"
