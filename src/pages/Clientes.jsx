@@ -191,7 +191,10 @@ export default function Clientes() {
       const { data } = await http.get("/clientes", {
         params: { pagina: currentPage, busca }, signal: controller.signal
       });
-      if (!controller.signal.aborted) setDados(data);
+      if (controller.signal.aborted) return;
+      // A última página pode deixar de existir após uma exclusão.
+      if (data.pagina !== currentPage) setCurrentPage(data.pagina, busca);
+      setDados(data);
     });
     return () => controller.abort();
   }, [currentPage, busca, revision, runPageLoad]);
