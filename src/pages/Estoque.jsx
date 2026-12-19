@@ -1,3 +1,4 @@
+import useLatestRequest from "../hooks/useLatestRequest";
 import PageLoadState from "../components/PageLoadState";
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
@@ -68,28 +69,36 @@ export default function Estoque() {
   const [kardexMovements, setKardexMovements] = useState([]);
   const [loadingKardex, setLoadingKardex] = useState(false);
 
-  useEffect(() => {
-    const timer = setTimeout(() => loadData(1), productSearch ? 300 : 0);
-    return () => clearTimeout(timer);
-  }, [productSearch, onlyLowStock]);
+  const startStock = useLatestRequest();
+  const startKardex = useLatestRequest();
 
-  const loadData = async (page = 1) => {
+  useEffect(() => {
+    const signal = startStock();
+    setLoading(true);
+    const timer = setTimeout(() => loadData(1, signal), productSearch ? 300 : 0);
+    return () => clearTimeout(timer);
+  }, [productSearch, onlyLowStock, startStock]);
+
+  const loadData = async (page = 1, signal = startStock()) => {
+    if (signal.aborted) return;
     setLoading(true);
     setStockError("");
     try {
       const [prodRes, movRes] = await Promise.all([
-        http.get("/produtos", { params: { paginate: true, page, limit: 25, search: productSearch, only_low_stock: onlyLowStock } }),
-        http.get("/estoque/movimentacoes")
+        http.get("/produtos", { signal, params: { paginate: true, page, limit: 25, search: productSearch, only_low_stock: onlyLowStock } }),
+        http.get("/estoque/movimentacoes", { signal, params: { limite: 10 } })
       ]);
+      if (signal.aborted) return;
       setProdutos(prodRes.data.data || []);
       setPagination(prodRes.data.pagination || { page: 1, limit: 25, total: 0, totalPages: 1 });
       setStockSummary(prodRes.data.summary || { totalProdutos: 0, totalItens: 0, totalValor: 0, alertaBaixoEstoque: 0 });
       setMovimentacoes(movRes.data.slice(0, 10)); // pega as 10 mais recentes para um histórico mais rico
     } catch (error) {
+      if (signal.aborted) return;
       setStockError("Não foi possível carregar os dados do estoque.");
       toast.error("Erro ao carregar dados do painel de estoque.");
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 
@@ -129,16 +138,18 @@ export default function Estoque() {
   };
 
   const openKardex = async (p) => {
+    const signal = startKardex();
+    setKardexMovements([]);
     setKardexProduct(p);
     setKardexOpen(true);
     setLoadingKardex(true);
     try {
-      const res = await http.get(`/estoque/movimentacoes?produto_id=${p.id}`);
-      setKardexMovements(res.data);
+      const res = await http.get(`/estoque/movimentacoes?produto_id=${p.id}`, { signal });
+      if (!signal.aborted) setKardexMovements(res.data);
     } catch (error) {
-      toast.error("Erro ao carregar histórico do produto.");
+      if (!signal.aborted) toast.error("Erro ao carregar histórico do produto.");
     } finally {
-      setLoadingKardex(false);
+      if (!signal.aborted) setLoadingKardex(false);
     }
   };
 
@@ -195,7 +206,7 @@ export default function Estoque() {
         title="Painel Geral de Estoque" 
         action={
           <Button 
-            onClick={loadData} 
+            onClick={() => loadData(pagination.page)}
             disabled={loading}
             variant="outline" 
             className="flex items-center gap-1.5 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 h-10 px-3"
@@ -251,7 +262,7 @@ export default function Estoque() {
             </div>
             <p className="text-[10px] text-zinc-400 dark:text-zinc-500 mt-1.5 font-medium">
               {alertaBaixoEstoque > 0 
-                ? "Existem itens abaixo do limite crítico" 
+                ? "Existem itens no mínimo ou abaixo dele"
                 : "Todos os níveis estão seguros"}
             </p>
           </div>
@@ -332,7 +343,7 @@ export default function Estoque() {
                     </TableRow>
                   ) : (
                     produtos.map((p) => {
-                      const baixo = p.quantidade_estoque < p.estoque_minimo;
+                      const baixo = p.quantidade_estoque <= p.estoque_minimo;
                       const proximo = p.quantidade_estoque >= p.estoque_minimo && p.quantidade_estoque <= p.estoque_minimo * 1.2;
                       const pct = p.estoque_minimo > 0 ? (p.quantidade_estoque / p.estoque_minimo) * 100 : 100;
 
@@ -343,7 +354,7 @@ export default function Estoque() {
                       if (baixo) {
                         statusColor = "bg-rose-500";
                         statusTextColor = "text-rose-500 dark:text-rose-400";
-                        statusText = "ABAIXO DO MÍNIMO";
+                        statusText = p.quantidade_estoque === p.estoque_minimo ? "NO MÍNIMO" : "ABAIXO DO MÍNIMO";
                       } else if (proximo && p.estoque_minimo > 0) {
                         statusColor = "bg-amber-500";
                         statusTextColor = "text-amber-600 dark:text-amber-400";

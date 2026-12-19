@@ -421,10 +421,10 @@ export default function Despesas() {
       {/* Main Tabs Selection */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <Tabs value={tab} onValueChange={setTab} className="w-full sm:w-auto">
-          <TabsList className="bg-zinc-200 dark:bg-zinc-900 p-1 rounded-lg">
-            <TabsTrigger value="fixo" className="rounded-md font-medium text-xs px-4 py-2">Despesas Fixas</TabsTrigger>
-            <TabsTrigger value="variavel" className="rounded-md font-medium text-xs px-4 py-2">Despesas Variáveis</TabsTrigger>
-            <TabsTrigger value="relatorios" className="rounded-md font-medium text-xs px-4 py-2 flex items-center gap-1">
+          <TabsList className="grid h-auto w-full grid-cols-2 gap-1 rounded-lg bg-zinc-200 p-1 dark:bg-zinc-900 sm:inline-flex sm:w-auto">
+            <TabsTrigger value="fixo" className="rounded-md font-medium text-xs px-1 sm:px-4 py-2">Despesas Fixas</TabsTrigger>
+            <TabsTrigger value="variavel" className="rounded-md font-medium text-xs px-1 sm:px-4 py-2">Despesas Variáveis</TabsTrigger>
+            <TabsTrigger value="relatorios" className="col-span-2 rounded-md font-medium text-xs px-4 py-2 flex items-center gap-1">
               <FileText className="w-3.5 h-3.5" /> Relatórios
             </TabsTrigger>
           </TabsList>

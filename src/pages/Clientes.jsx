@@ -253,12 +253,18 @@ export default function Clientes() {
           if (!confirmPhone) return;
         }
       }
-      if (form.id) await http.put(`/clientes/${form.id}`, form);
+      if (form.id) {
+        const cadastro = Object.fromEntries(Object.keys(blank).map(campo => [campo, form[campo]]));
+        await http.put(`/clientes/${form.id}`, { ...cadastro, updatedAt: form.updatedAt });
+      }
       else await http.post("/clientes", form);
       toast.success("Cliente salvo");
       handleFormOpenChange(false);
       load();
-    } catch (e) { toast.error(e.response?.data?.detail || "Erro ao salvar"); } finally { setSaving(false); }
+    } catch (e) {
+      if (form.id && [404, 409].includes(e.response?.status)) load();
+      toast.error(e.response?.data?.detail || "Erro ao salvar");
+    } finally { setSaving(false); }
   };
 
   const showDuplicateConfirm = (message) => {

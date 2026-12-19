@@ -1,3 +1,6 @@
+import useLatestRequest from "../hooks/useLatestRequest";
+import PageLoadState from "../components/PageLoadState";
+import { formatAgendaDate } from "../lib/date";
 import React, { useEffect, useState } from "react";
 import http from "../api";
 import { Users, Calendar, DollarSign, TrendingUp, Package, ArrowUpRight, Filter, Loader2 } from "lucide-react";
@@ -73,38 +76,37 @@ export default function Dashboard() {
   const [detailPage, setDetailPage] = useState(1);
 
 
-  const loadDashboard = () => {
-    http.get("/dashboard", {
-      params: {
-        data_inicio: dataInicio,
-        data_fim: dataFim,
-        colaborador_id: selectedColab
-      }
-    })
-    .then((r) => setD(r.data))
-    .catch((err) => {
-      console.error("Erro ao carregar dashboard:", err);
-      setD({
-        faturamento_mes: 0,
-        agendamentos_hoje: 0,
-        ticket_medio: 0,
-        total_clientes: 0,
-        total_colaboradores: 0,
-        atendimentos_mes: 0,
-        top_servicos: [],
-        estoque_baixo: 0,
-        colaboradores: []
+  const startDashboard = useLatestRequest();
+  const startDetail = useLatestRequest();
+  const [dashboardError, setDashboardError] = useState("");
+  const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [detailError, setDetailError] = useState("");
+  const invalidPeriod = !dataInicio || !dataFim || dataInicio > dataFim;
+
+  const loadDashboard = async () => {
+    const signal = startDashboard();
+    setDashboardError("");
+    setDashboardLoading(!invalidPeriod);
+    if (invalidPeriod) return;
+    try {
+      const response = await http.get("/dashboard", {
+        signal, params: { data_inicio: dataInicio, data_fim: dataFim, colaborador_id: selectedColab }
       });
-    });
+      if (!signal.aborted) setD(response.data);
+    } catch {
+      if (!signal.aborted) setDashboardError("Não foi possível carregar os indicadores. Tente novamente.");
+    } finally {
+      if (!signal.aborted) setDashboardLoading(false);
+    }
   };
 
-  useEffect(() => { 
-    if (dataInicio && dataFim) {
-      loadDashboard();
-    }
+  useEffect(() => {
+    loadDashboard();
   }, [dataInicio, dataFim, selectedColab]);
 
   const handleOpenDetail = (metric, serviceName = "") => {
+    const signal = startDetail();
+    setDetailError("");
     setSelectedMetric(metric);
     setSelectedServiceName(serviceName);
     setDetailPage(1);
@@ -113,6 +115,7 @@ export default function Dashboard() {
     setDetailData([]);
 
     http.get("/dashboard/detail", {
+      signal,
       params: {
         metric,
         data_inicio: dataInicio,
@@ -122,11 +125,13 @@ export default function Dashboard() {
       }
     })
     .then((r) => {
+      if (signal.aborted) return;
       setDetailData(r.data.details || []);
       setLoadingDetail(false);
     })
     .catch((err) => {
-      console.error("Erro ao carregar detalhes:", err);
+      if (signal.aborted) return;
+      setDetailError("Não foi possível carregar os detalhes.");
       setLoadingDetail(false);
     });
   };
@@ -139,11 +144,10 @@ export default function Dashboard() {
 
   const setPeriodoEstaSemana = () => {
     const current = new Date();
-    const first = current.getDate() - current.getDay(); 
-    const last = first + 6; 
-    
-    setDataInicio(formatDateString(new Date(current.setDate(first))));
-    setDataFim(formatDateString(new Date(current.setDate(last))));
+    current.setDate(current.getDate() - current.getDay());
+    setDataInicio(formatDateString(current));
+    current.setDate(current.getDate() + 6);
+    setDataFim(formatDateString(current));
   };
 
   const setPeriodoEsteMes = () => {
@@ -169,9 +173,8 @@ export default function Dashboard() {
   const firstClientOnPage = detailData.length === 0 ? 0 : (detailPage - 1) * CLIENTS_PER_PAGE + 1;
   const lastClientOnPage = Math.min(detailPage * CLIENTS_PER_PAGE, detailData.length);
   
-  if (!d) return <div className="p-8 text-zinc-400 dark:text-zinc-500 font-semibold text-center">Carregando dashboard...</div>;
   
-  const topServicos = d.top_servicos || [];
+  const topServicos = d?.top_servicos || [];
   
   return (
     <div className="p-6 lg:p-8 space-y-6 max-w-7xl mx-auto fade-in">
@@ -233,7 +236,11 @@ export default function Dashboard() {
         </Button>
       </div>
 
-      {/* KPI Cards Grid */}
+      {invalidPeriod ? (
+        <p role="alert">Informe um período válido.</p>
+      ) : dashboardLoading || dashboardError || !d ? (
+        <PageLoadState loading={dashboardLoading} error={dashboardError} onRetry={loadDashboard} />
+      ) : <>
       <div className={`grid grid-cols-2 ${canViewFaturamento ? "lg:grid-cols-5" : "lg:grid-cols-4"} gap-3 sm:gap-4`}>
         {canViewFaturamento && (
           <Stat 
@@ -416,6 +423,7 @@ export default function Dashboard() {
         </div>
       </div>
 
+      </>}
       {/* Dialog Detalhado de Drilldown */}
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
         <DialogContent className="w-[95vw] max-w-[95vw] sm:max-w-[90vw] lg:max-w-[85vw] xl:max-w-[80vw] max-h-[90vh] overflow-y-auto overflow-x-hidden rounded-2xl dark:bg-zinc-900 dark:border-zinc-800">
@@ -442,12 +450,14 @@ export default function Dashboard() {
               {selectedMetric === "servicos_agendados_detalhe" && `Detalhamento de Agendamentos: ${selectedServiceName}`}
             </DialogTitle>
             <div className="text-[11px] text-zinc-400 dark:text-zinc-500 font-bold uppercase tracking-wider mt-1.5">
-              Período: {fmtDate(dataInicio)} a {fmtDate(dataFim)}
+              Período: {formatAgendaDate(dataInicio)} a {formatAgendaDate(dataFim)}
             </div>
           </DialogHeader>
 
           <div className="py-4">
-            {loadingDetail ? (
+            {detailError ? (
+              <PageLoadState error={detailError} onRetry={() => handleOpenDetail(selectedMetric, selectedServiceName)} />
+            ) : loadingDetail ? (
               <div className="flex flex-col items-center justify-center py-16 gap-3">
                 <Loader2 className="w-8 h-8 text-[#84A59D] animate-spin" />
                 <span className="text-sm text-zinc-400 dark:text-zinc-500 font-medium">Carregando informações detalhadas...</span>

@@ -1,3 +1,4 @@
+import useLatestRequest from "../hooks/useLatestRequest";
 import "../styles/direct-sale-flow.css";
 import usePageLoad from "../hooks/usePageLoad";
 import PageLoadState from "../components/PageLoadState";
@@ -106,8 +107,11 @@ export default function VendasDiretas() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalRecords, setTotalRecords] = useState(0);
 
+  const startSales = useLatestRequest();
   const load = (pageNum = page) => {
+    const signal = startSales();
     runPageLoad(() => http.get("/vendas-diretas", {
+      signal,
       params: {
         page: pageNum,
         limit: 50,
@@ -119,6 +123,7 @@ export default function VendasDiretas() {
         search: searchQuery
       }
     }).then((r) => {
+      if (signal.aborted) return;
       setList(r.data.data || []);
       setPage(r.data.page || 1);
       setTotalPages(r.data.pages || 1);
@@ -154,7 +159,7 @@ export default function VendasDiretas() {
     // Removido o filtro p.ativo (não existe na tabela)
     http.get("/produtos").then((r) => setProdutos(r.data));
     http.get("/colaboradores").then((r) => setColaboradores(r.data));
-    http.get("/clientes").then((r) => setClientes(r.data));
+    http.get("/clientes", { params: { resumo: "contato" } }).then((r) => setClientes(r.data));
     http.get("/categorias").then((r) => {
       const all = r.data || [];
       // Filtramos ativos no frontend para evitar problemas de parsing boolean (true/'true'/1) no backend SQLite

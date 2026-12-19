@@ -122,14 +122,13 @@ export default function OutrasReceitas() {
   };
 
   const loadClientes = () => {
-    http.get("/clientes")
+    http.get("/clientes", { params: { resumo: "contato" } })
       .then((r) => setClientesList(r.data))
       .catch(() => setClientesList([]));
   };
 
   useEffect(() => { 
     load(); 
-    loadClientes();
   }, []);
 
   const resetForm = () => {
