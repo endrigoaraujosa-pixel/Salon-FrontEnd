@@ -2,8 +2,8 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth";
 import { PageHeader } from "../components/Page";
-import { Card } from "../components/ui/card";
-import { Sliders, ChevronRight, ShieldCheck, Building, MessageCircle, Lock } from "lucide-react";
+import NavigationCard from "../components/NavigationCard";
+import { Sliders, ShieldCheck, Building, MessageCircle, Lock } from "lucide-react";
 
 export default function Configuracoes() {
   const navigate = useNavigate();
@@ -81,52 +81,16 @@ export default function Configuracoes() {
         title="Configurações do Sistema" 
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-6">
-        {options.map((opt, i) => {
-          const allowed = hasPermission(opt.permKey);
-          return (
-            <Card 
-              key={i} 
-              onClick={() => allowed && opt.route && navigate(opt.route)}
-              className={`p-6 border border-zinc-200 dark:border-zinc-850 bg-white dark:bg-zinc-900 rounded-2xl shadow-sm transition-all duration-200 
-                ${allowed 
-                  ? "cursor-pointer hover:shadow-md hover:border-zinc-300 dark:hover:border-zinc-700 transform hover:-translate-y-0.5" 
-                  : "opacity-60 cursor-not-allowed"
-                }`}
-            >
-              <div className="flex items-start justify-between gap-4">
-                <div className={`p-3 rounded-xl ${opt.bgColor} ${allowed ? opt.color : "text-zinc-400 dark:text-zinc-500"} flex-shrink-0`}>
-                  <opt.icon className="w-6 h-6" />
-                </div>
-                {allowed ? (
-                  <ChevronRight className="w-5 h-5 text-zinc-400 dark:text-zinc-650 transition-transform duration-200 group-hover:translate-x-1 mt-1" />
-                ) : (
-                  <Lock className="w-4 h-4 text-zinc-400 dark:text-zinc-500 mt-1.5" />
-                )}
-              </div>
-
-              <div className="mt-5">
-                <h3 className="font-display font-bold text-lg text-zinc-900 dark:text-zinc-50">
-                  {opt.title}
-                </h3>
-                <p className="text-sm text-zinc-550 dark:text-zinc-400 mt-2 leading-relaxed">
-                  {opt.description}
-                </p>
-              </div>
-
-              {allowed ? (
-                <div className="mt-4 text-xs font-semibold text-[#84A59D] hover:text-[#6F9189] flex items-center gap-1">
-                  Acessar painel &rarr;
-                </div>
-              ) : (
-                <div className="mt-4 text-xs font-semibold text-amber-500 dark:text-amber-400 flex items-center gap-1.5">
-                  <Lock className="w-3 h-3" />
-                  Sem permissão de acesso
-                </div>
-              )}
-            </Card>
-          );
-        })}
+      <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+        {options.map((opt) => (
+          <NavigationCard
+            key={opt.route}
+            option={opt}
+            enabled={hasPermission(opt.permKey) && Boolean(opt.route)}
+            unavailableLabel="Sem permissão de acesso"
+            unavailableIcon={Lock}
+          />
+        ))}
       </div>
     </div>
   );

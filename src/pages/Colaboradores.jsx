@@ -14,6 +14,7 @@ import PercentageInput from "../components/PercentageInput.jsx";
 import { toast } from "sonner";
 import AuditModal from "../components/AuditModal";
 import { useAuth } from "../auth";
+import { normalizeText } from "../lib/groupCatalog";
 
 const blank = { nome: "", cargo: "", telefone: "", comissao_sozinho: 40, comissao_ajuda: 30, comissao_auxiliar: 20, usar_comissao_avancada: false, ativo: true, foto: null };
 
@@ -27,6 +28,7 @@ export default function Colaboradores() {
   const canViewSensitiveData = isAdmin || user?.perfil?.permissoes?.["colaboradores.dados_sensiveis"] === true;
 
   const [list, setList] = useState([]);
+  const [searchTerm, setSearchTerm] = useState("");
   const [open, setOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
@@ -35,6 +37,10 @@ export default function Colaboradores() {
   const [nameError, setNameError] = useState(false);
   const [comissoesServicosOpen, setComissoesServicosOpen] = useState(false);
   const nomeInputRef = useRef(null);
+  const query = normalizeText(searchTerm.trim());
+  const filteredList = query
+    ? list.filter(({ nome, cargo }) => [nome, cargo].some(value => normalizeText(value).includes(query)))
+    : list;
 
   const handlePhotoChange = (e) => {
     const file = e.target.files[0];
@@ -254,7 +260,18 @@ export default function Colaboradores() {
         </Dialog>
       } />
 
-      <div className="flex justify-end mb-4">
+      <div className="mb-4 flex items-center justify-between gap-2 sm:gap-3">
+        <div className="relative min-w-0 flex-1 sm:max-w-sm">
+          <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-zinc-500 dark:text-zinc-400" />
+          <Input
+            type="search"
+            aria-label="Pesquisar colaboradores por nome ou cargo"
+            placeholder="Nome ou cargo"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            className="pl-9"
+          />
+        </div>
         <Button 
           variant="outline" 
           onClick={() => setAuditOpen(true)}
@@ -265,23 +282,28 @@ export default function Colaboradores() {
         </Button>
       </div>
 
-      {pageLoading || pageError ? <PageLoadState loading={pageLoading} error={pageError} onRetry={() => load()} /> : list.length === 0 ? <EmptyState icon={UserCog} title="Nenhum colaborador" hint="Cadastre profissionais para começar a agendar." /> : (
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {list.map((c) => (
-            <div key={c.id} className="bg-white border border-zinc-200 rounded-xl p-5" data-testid={`colab-card-${c.id}`}>
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="w-20 h-20 rounded-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-2xl text-[#3A4F4A] dark:text-zinc-355 font-bold shrink-0 border border-zinc-100 dark:border-zinc-800">
+      {pageLoading || pageError ? <PageLoadState loading={pageLoading} error={pageError} onRetry={() => load()} /> : list.length === 0 ? <EmptyState icon={UserCog} title="Nenhum colaborador" hint="Cadastre profissionais para começar a agendar." /> : filteredList.length === 0 ? (
+        <div role="status">
+          <EmptyState icon={Search} title="Nenhum colaborador encontrado" hint="Pesquise por outro nome ou cargo." />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          {filteredList.map((c) => (
+            <div key={c.id} className="min-w-0 rounded-xl border border-zinc-200 bg-white p-3.5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900" data-testid={`colab-card-${c.id}`}>
+              <div className="flex items-start gap-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-100 bg-zinc-100 text-lg font-bold text-[#3A4F4A] lg:size-[72px] dark:border-zinc-800 dark:bg-zinc-800 dark:text-zinc-300">
                     {c.foto ? (
                       <img src={c.foto} alt={c.nome} className="w-full h-full object-cover" />
                     ) : (
                       c.nome?.charAt(0).toUpperCase()
                     )}
                   </div>
-                  <div>
-                    <div className="font-display text-lg font-semibold">{c.nome}</div>
-                    <div className="text-sm text-zinc-500 flex flex-wrap items-center gap-1.5 mt-0.5">
-                      <span>{c.cargo || "—"}</span>
+                  <div className="min-w-0">
+                    <div className="font-display text-sm font-semibold leading-5 [overflow-wrap:anywhere]">{c.nome}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                      <span className="[overflow-wrap:anywhere]">{c.cargo || "—"}</span>
+                      <span className={`rounded-full px-1.5 py-0.5 text-[10px] leading-3 ${c.ativo ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400" : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"}`}>{c.ativo ? "Ativo" : "Inativo"}</span>
                       {c.usar_comissao_avancada && (
                         <span className="inline-flex items-center rounded bg-emerald-50 dark:bg-emerald-950/30 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-400 border border-emerald-200/30 dark:border-emerald-900/30">
                           Comissão Avançada
@@ -290,12 +312,15 @@ export default function Colaboradores() {
                     </div>
                   </div>
                 </div>
-                <span className={`text-xs px-2 py-0.5 rounded-full ${c.ativo ? "bg-emerald-100 text-emerald-700" : "bg-zinc-100 text-zinc-500"}`}>{c.ativo ? "Ativo" : "Inativo"}</span>
+                <div className="flex shrink-0 gap-1 empty:hidden">
+                  {canEdit && <Button size="icon" variant="outline" className="p-0 md:size-8" title="Editar" aria-label={`Editar ${c.nome}`} onClick={() => edit(c)}><Edit2 /></Button>}
+                  {canDelete && <Button size="icon" variant="ghost" className="p-0 md:size-8" title="Excluir" aria-label={`Excluir ${c.nome}`} onClick={() => del(c.id)}><Trash2 className="text-rose-500" /></Button>}
+                </div>
               </div>
-              <div className="mt-4 text-sm text-zinc-600 space-y-1">
+              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 border-t border-zinc-100 pt-2 text-xs leading-4 text-zinc-600 [overflow-wrap:anywhere] empty:hidden dark:border-zinc-800 dark:text-zinc-400">
                 {/* Dados sensíveis: exibe se tem permissão global OU se é o próprio colaborador vinculado */}
                 {(canViewSensitiveData || c.telefone !== undefined) && (
-                  <div>📞 {c.telefone || "—"}</div>
+                  <div className="basis-full">📞 {c.telefone || "—"}</div>
                 )}
                 {(canViewSensitiveData || c.comissao_sozinho !== undefined) && (
                   <div>Comissão sozinho: <b>{c.comissao_sozinho !== null && c.comissao_sozinho !== undefined ? c.comissao_sozinho : c.comissao_principal}%</b></div>
@@ -306,10 +331,6 @@ export default function Colaboradores() {
                 {(canViewSensitiveData || c.comissao_auxiliar !== undefined) && (
                   <div>Comissão auxiliar: <b>{c.comissao_auxiliar}%</b></div>
                 )}
-              </div>
-              <div className="mt-4 pt-3 border-t border-zinc-100 flex gap-2">
-                {canEdit && <Button size="sm" variant="outline" onClick={() => edit(c)}><Edit2 className="w-3 h-3 mr-1" /> Editar</Button>}
-                {canDelete && <Button size="sm" variant="ghost" onClick={() => del(c.id)}><Trash2 className="w-3 h-3 text-rose-500" /></Button>}
               </div>
             </div>
           ))}

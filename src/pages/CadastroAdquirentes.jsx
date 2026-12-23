@@ -161,54 +161,55 @@ export default function CadastroAdquirentes() {
           description="Cadastre as maquinetas utilizadas no salão para configurar taxas customizadas."
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
           {filteredList.map((adq) => (
-            <Card key={adq.id} className="p-6 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 rounded-2xl flex flex-col justify-between shadow-sm relative group">
-              <div>
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="p-3 rounded-xl bg-violet-50 dark:bg-violet-950/20 text-violet-500">
-                      <Landmark className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h3 className="font-display font-bold text-lg text-zinc-900 dark:text-zinc-50">
-                        {adq.descricao}
-                      </h3>
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold mt-1 ${
-                        adq.ativo 
-                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400" 
-                          : "bg-zinc-150 text-zinc-650 dark:bg-zinc-800 dark:text-zinc-400"
-                      }`}>
-                        {adq.ativo ? "Ativa" : "Inativa"}
-                      </span>
-                    </div>
+            <Card key={adq.id} className="min-w-0 border-zinc-200 bg-white p-3.5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-start gap-2">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-500 dark:bg-violet-950/20">
+                    <Landmark className="size-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-display text-sm font-semibold leading-5 text-zinc-900 [overflow-wrap:anywhere] dark:text-zinc-50">
+                      {adq.descricao}
+                    </h3>
+                    <span className={`mt-0.5 inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-3 ${
+                      adq.ativo
+                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400"
+                        : "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
+                    }`}>
+                      {adq.ativo ? "Ativa" : "Inativa"}
+                    </span>
                   </div>
                 </div>
-                {adq.observacao && (
-                  <p className="text-sm text-zinc-550 dark:text-zinc-400 mt-4 leading-relaxed line-clamp-3">
-                    {adq.observacao}
-                  </p>
-                )}
+                <div className="flex shrink-0 gap-1">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Editar ${adq.descricao}`}
+                    title="Editar"
+                    onClick={() => edit(adq)}
+                    className="text-zinc-500 hover:bg-zinc-50 hover:text-zinc-700 md:size-8 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                  >
+                    <Edit2 className="w-4 h-4" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Excluir ${adq.descricao}`}
+                    title="Excluir"
+                    onClick={() => del(adq.id)}
+                    className="text-rose-500 hover:bg-rose-50 md:size-8 dark:hover:bg-rose-950/20"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                </div>
               </div>
-
-              <div className="flex items-center justify-end gap-2 mt-6 pt-4 border-t border-zinc-100 dark:border-zinc-800">
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={() => edit(adq)}
-                  className="h-8 w-8 text-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800 hover:text-zinc-700 dark:hover:text-zinc-200"
-                >
-                  <Edit2 className="w-4 h-4" />
-                </Button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  onClick={() => del(adq.id)}
-                  className="h-8 w-8 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/20"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </Button>
-              </div>
+              {adq.observacao && (
+                <p className="mt-2 line-clamp-3 text-xs leading-4 text-zinc-500 [overflow-wrap:anywhere] dark:text-zinc-400">
+                  {adq.observacao}
+                </p>
+              )}
             </Card>
           ))}
         </div>

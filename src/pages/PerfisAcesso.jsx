@@ -605,7 +605,7 @@ export default function PerfisAcesso() {
             <p className="text-sm text-zinc-400 dark:text-zinc-500 mt-2">Crie um novo perfil para associar aos colaboradores.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             {perfis.map((p) => {
               // Contar número total de permissões ativas
               let activePermsCount = 0;
@@ -624,49 +624,49 @@ export default function PerfisAcesso() {
               return (
                 <Card 
                   key={p.id}
-                  className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 rounded-2xl hover:shadow-md transition-all duration-200 flex flex-col justify-between"
+                  className="min-w-0 border-zinc-200 bg-white shadow-sm transition-shadow hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900"
                 >
-                  <CardContent className="p-6 flex flex-col justify-between h-full space-y-4">
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <div className={`p-2 rounded-lg ${
+                  <CardContent className="flex h-full flex-col gap-2 p-3.5 pt-3.5">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
                             p.id === 'admin-profile-uuid-00000000000000000'
                               ? "bg-amber-50 dark:bg-amber-950/20 text-amber-600"
                               : "bg-blue-50 dark:bg-blue-950/20 text-blue-500"
                           }`}>
-                            <ShieldCheck className="w-5 h-5" />
+                            <ShieldCheck className="size-4" />
                           </div>
-                          <h4 className="font-bold text-lg text-zinc-900 dark:text-zinc-50">{p.nome}</h4>
+                          <h4 className="font-display text-sm font-semibold leading-5 text-zinc-900 [overflow-wrap:anywhere] dark:text-zinc-50">{p.nome}</h4>
                         </div>
                         {isBaseProfile && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">
+                          <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
                             Padrão
                           </span>
                         )}
                       </div>
 
-                      <p className="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed min-h-[40px]">
+                      <p className="text-xs leading-4 text-zinc-500 [overflow-wrap:anywhere] dark:text-zinc-400">
                         {p.descricao || "Sem descrição informada."}
                       </p>
                     </div>
 
-                    <div className="border-t border-zinc-100 dark:border-zinc-850 pt-3.5 space-y-2 text-xs">
-                      <div className="flex justify-between items-center text-zinc-550 dark:text-zinc-400">
-                        <span className="font-medium text-zinc-400 dark:text-zinc-500 block text-[10px] uppercase font-bold">Total de Acessos</span>
+                    <div className="space-y-1 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 text-zinc-500 dark:text-zinc-400">
+                        <span>Total de acessos</span>
                         <span className="font-bold text-zinc-800 dark:text-zinc-200">
                           {activePermsCount} permissões
                         </span>
                       </div>
                       
                       {p.alterado_por && (
-                        <div className="text-[10px] text-zinc-400 dark:text-zinc-500 pt-1 border-t border-dashed border-zinc-100 dark:border-zinc-800/80">
+                        <div className="text-xs text-zinc-500 [overflow-wrap:anywhere] dark:text-zinc-400">
                           Última alteração por: <span className="font-semibold">{p.alterado_por}</span>
                         </div>
                       )}
                     </div>
 
-                    <div className="flex justify-end gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-850">
+                    <div className="mt-auto flex flex-wrap justify-end gap-1.5 border-t border-zinc-100 pt-2 dark:border-zinc-800">
                       <Button 
                         variant="outline" 
                         size="sm"
