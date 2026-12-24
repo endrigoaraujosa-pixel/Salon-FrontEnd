@@ -144,13 +144,15 @@ const splitRowsForPrint = (rows, firstPageSize = 27, followingPageSize = 42) => 
   return pages;
 };
 
+const formatStockQuantity = (value) => Number(value || 0).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+
 const formatReportQuantidade = (qtd, item) => {
   const qty = Number(Number(qtd || 0).toFixed(3));
-  const formattedQty = qty.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+  const formattedQty = formatStockQuantity(qty);
   const qtyPerUnit = Number(item?.quantidade_por_embalagem || item?.quantidade_por_unidade || 0);
   if (qtyPerUnit > 0) {
     const eq = Number((qty / qtyPerUnit).toFixed(3));
-    const formattedEq = eq.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 3 });
+    const formattedEq = formatStockQuantity(eq);
     return `${formattedEq} ${item?.unidade_medida || "un"} (${formattedQty} ${item?.unidade_medida_insumo || "un"})`;
   }
   return `${formattedQty} ${item?.unidade_medida || "un"}`;
@@ -474,7 +476,7 @@ export default function Relatorios() {
     if (needs("cartoes")) load("/adquirentes", setAdquirentesList);
     if (needs("servicos")) load("/servicos", setServicosList);
     if (operational || needs("produtos") || usaProdutoEstoque(selectedReport)) load("/produtos", setProdutosList);
-    if (usaFornecedor(selectedReport)) load("/fornecedores", rows => setFornecedoresList(rows.filter(f => f.deletado !== "S")));
+    if (usaFornecedor(selectedReport)) load("/fornecedores/opcoes", setFornecedoresList);
     if (operational || stock || needs("dre")) load("/categorias", rows => {
       setCategoriesList(rows);
       setFilterEstoqueCategorias(rows.map(c => c.id));
@@ -1568,7 +1570,7 @@ export default function Relatorios() {
       kpis = [
         { 
           label: "Entradas no Período", 
-          value: Number(Number(totalEntradas).toFixed(3)), 
+          value: formatStockQuantity(totalEntradas),
           icon: TrendingUp, 
           color: "text-emerald-500", 
           bg: "bg-emerald-50",
@@ -1576,7 +1578,7 @@ export default function Relatorios() {
         },
         { 
           label: "Saídas no Período", 
-          value: Number(Number(totalSaidas).toFixed(3)), 
+          value: formatStockQuantity(totalSaidas),
           icon: TrendingDown, 
           color: "text-rose-500", 
           bg: "bg-rose-50",
@@ -1584,7 +1586,7 @@ export default function Relatorios() {
         },
         { 
           label: "Ajustes de Estoque", 
-          value: Number(Number(totalAjustes).toFixed(3)), 
+          value: formatStockQuantity(totalAjustes),
           icon: Sliders, 
           color: "text-amber-500", 
           bg: "bg-amber-50",
@@ -1843,7 +1845,7 @@ export default function Relatorios() {
         },
         { 
           label: "Qtd de Itens Consumidos", 
-          value: totalQtd, 
+          value: formatStockQuantity(totalQtd),
           icon: Package, 
           color: "text-blue-500", 
           bg: "bg-blue-50",
@@ -1901,7 +1903,7 @@ export default function Relatorios() {
       const totalFluxo = estoqueReportData.totais?.total_movimentado || 0;
 
       kpis = [
-        { label: "Fluxo Total de Estoque", value: totalFluxo, icon: Zap, color: "text-yellow-500", bg: "bg-yellow-50" }
+        { label: "Fluxo Total de Estoque", value: formatStockQuantity(totalFluxo), icon: Zap, color: "text-yellow-500", bg: "bg-yellow-50" }
       ];
 
       headers = [
@@ -1918,10 +1920,10 @@ export default function Relatorios() {
           <>
             <td className="px-4 py-2.5 font-medium text-zinc-850 dark:text-zinc-100">{item.produto_nome}</td>
             <td className="px-4 py-2.5 text-zinc-500">{item.categoria_nome || "-"}</td>
-            <td className="px-4 py-2.5 text-emerald-600 font-semibold">+{item.entradas_qty}</td>
-            <td className="px-4 py-2.5 text-rose-600 font-semibold">-{item.saidas_qty}</td>
-            <td className="px-4 py-2.5 text-amber-600">{item.ajustes_qty}</td>
-            <td className="px-4 py-2.5 text-zinc-800 dark:text-zinc-200 font-bold bg-zinc-100/50">{item.total_qty}</td>
+            <td className="px-4 py-2.5 text-emerald-600 font-semibold">+{formatStockQuantity(item.entradas_qty)}</td>
+            <td className="px-4 py-2.5 text-rose-600 font-semibold">-{formatStockQuantity(item.saidas_qty)}</td>
+            <td className="px-4 py-2.5 text-amber-600">{formatStockQuantity(item.ajustes_qty)}</td>
+            <td className="px-4 py-2.5 text-zinc-800 dark:text-zinc-200 font-bold bg-zinc-100/50">{formatStockQuantity(item.total_qty)}</td>
           </>
         );
       };
@@ -2045,7 +2047,7 @@ export default function Relatorios() {
       const totalValorPerdas = estoqueReportData.totais?.total_valor || 0;
 
       kpis = [
-        { label: "Qtd Itens Perdidos", value: totalQtdPerdas, icon: TrendingDown, color: "text-rose-500", bg: "bg-rose-50" },
+        { label: "Qtd Itens Perdidos", value: formatStockQuantity(totalQtdPerdas), icon: TrendingDown, color: "text-rose-500", bg: "bg-rose-50" },
         { label: "Prejuízo Financeiro Total", value: fmtBRL(totalValorPerdas), icon: Coins, color: "text-rose-600", bg: "bg-rose-50" }
       ];
 
@@ -2089,7 +2091,7 @@ export default function Relatorios() {
       kpis = [
         { label: "Notas de Entrada", value: totalEntradas, icon: FileText, color: "text-emerald-600", bg: "bg-emerald-50" },
         { label: "Itens Registrados", value: totalItens, icon: PackagePlus, color: "text-blue-500", bg: "bg-blue-50" },
-        { label: "Quantidade de Produtos", value: totalQtd, icon: Package, color: "text-amber-500", bg: "bg-amber-50" },
+        { label: "Quantidade de Produtos", value: formatStockQuantity(totalQtd), icon: Package, color: "text-amber-500", bg: "bg-amber-50" },
         { label: "Valor Total das Entradas", value: fmtBRL(totalValor), icon: Coins, color: "text-emerald-700", bg: "bg-emerald-50" }
       ];
 
@@ -2138,7 +2140,7 @@ export default function Relatorios() {
                       {it.produto_nome}
                     </span>
                     <span className="font-mono text-zinc-600 dark:text-zinc-400 font-semibold whitespace-nowrap ml-2">
-                      {(it.quantidade || 0).toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 3 })} {it.unidade_medida || 'un'} × {fmtBRL(it.valor_custo)} = {fmtBRL(it.subtotal)}
+                      {formatStockQuantity(it.quantidade)} {it.unidade_medida || 'un'} × {fmtBRL(it.valor_custo)} = {fmtBRL(it.subtotal)}
                     </span>
                   </div>
                 ))}
