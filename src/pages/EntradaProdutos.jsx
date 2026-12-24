@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import http from "../api";
 import { PageHeader } from "../components/Page";
 import SearchableSelect from "../components/SearchableSelect";
+import { fornecedorOption, filterFornecedor } from "../lib/fornecedorOptions";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -59,7 +60,7 @@ export default function EntradaProdutos() {
     try {
       const [prodRes, fornRes] = await Promise.all([
         http.get("/produtos"),
-        http.get("/fornecedores/opcoes")
+        http.get("/fornecedores/opcoes/produtos")
       ]);
       setProdutos(prodRes.data.filter(p => p.deletado !== "S"));
       setFornecedores(fornRes.data);
@@ -215,10 +216,7 @@ export default function EntradaProdutos() {
     }
   };
 
-  const fornecedorOptions = fornecedores.map((f) => ({
-    value: f.id,
-    label: f.nome_razosocial
-  }));
+  const fornecedorOptions = fornecedores.map(fornecedorOption);
 
   const produtoOptions = produtos.map((p) => {
     const qtyPerUnit = Number(p.quantidade_por_unidade || 0);
@@ -279,9 +277,12 @@ export default function EntradaProdutos() {
                   options={fornecedorOptions}
                   value={fornecedorId}
                   onValueChange={setFornecedorId}
-                  placeholder="Selecione o Fornecedor..."
-                  searchPlaceholder="Buscar fornecedor..."
+                  filterOption={filterFornecedor}
+                  placeholder="Selecione o fornecedor *"
+                  searchPlaceholder="Pesquisar por nome ou CPF/CNPJ..."
                   emptyText="Nenhum fornecedor encontrado."
+                  wrapSelectedLabel
+                  wrapOptionLabels
                 />
               </div>
             </div>
