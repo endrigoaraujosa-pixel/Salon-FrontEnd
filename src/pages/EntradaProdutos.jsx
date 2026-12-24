@@ -84,6 +84,7 @@ export default function EntradaProdutos() {
   // Entrada Form States
   const [fornecedorId, setFornecedorId] = useState("");
   const [dataEmissao, setDataEmissao] = useState("");
+  const hoje = getAgendaTodayDate();
   const [numeroNota, setNumeroNota] = useState("");
   const [serieNota, setSerieNota] = useState("");
   const [observacoes, setObservacoes] = useState("");
@@ -251,6 +252,10 @@ export default function EntradaProdutos() {
       toast.error("Informe a data de emissão da nota fiscal.");
       return;
     }
+    if (dataEmissao > getAgendaTodayDate()) {
+      toast.error("A data de emissão da NF não pode ser posterior à data atual.");
+      return;
+    }
     if (itens.length === 0) {
       toast.error("Adicione pelo menos um produto à entrada.");
       return;
@@ -397,17 +402,19 @@ export default function EntradaProdutos() {
                 <Input
                   type="date"
                   id="data-emissao"
+                  max={hoje}
+                  aria-invalid={dataEmissao > hoje}
                   required
                   value={dataEmissao}
                   onChange={(e) => setDataEmissao(e.target.value)}
                   className="w-full"
                 />
+                {dataEmissao > hoje && (
+                  <p role="alert" className="mt-1 text-xs text-red-600 dark:text-red-400">
+                    A data de emissão da NF não pode ser posterior à data atual.
+                  </p>
+                )}
               </div>
-            </div>
-
-            <div>
-              <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">Data de entrada</p>
-              <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">Registrada automaticamente ao confirmar a entrada.</p>
             </div>
 
             <div className="grid grid-cols-2 gap-4">

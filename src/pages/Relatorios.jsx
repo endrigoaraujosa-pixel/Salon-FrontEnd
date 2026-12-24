@@ -185,6 +185,28 @@ function ResumoEntradas({ notas }) {
   );
 }
 
+function DadosEntrada({ nota }) {
+  const entrada = nota.data_entrada ? formatAgendaDate(nota.data_entrada) : "—";
+  const mesmoDia = nota.criado_em && formatAgendaDate(nota.criado_em) === entrada;
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-300 tabular-nums">
+      <span>Emissão da NF <b className="font-medium">{nota.data_emissao ? formatAgendaDate(nota.data_emissao) : "não informada"}</b></span>
+      <span>Entrada <b className="font-medium">{mesmoDia ? formatAgendaDateTime(nota.criado_em) : entrada}</b></span>
+      <span className="inline-flex items-center gap-1">
+        Gerou conta a pagar
+        <b className={`rounded px-1.5 py-0.5 font-semibold ${nota.gerou_conta_pagar
+          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+          : "bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200"}`}>
+          {nota.conta_pagar_texto}
+        </b>
+      </span>
+      {nota.criado_em && !mesmoDia && <span>Registro {formatAgendaDateTime(nota.criado_em)}</span>}
+      <span>Responsável · {nota.usuario_nome || "Sistema"}</span>
+      <span>{nota.itens.length} {nota.itens.length === 1 ? "item" : "itens"}</span>
+    </div>
+  );
+}
+
 function NotasEntrada({ notas, todas, parcial }) {
   const [imprimindo, setImprimindo] = useState(false);
   useEffect(() => {
@@ -218,13 +240,7 @@ function NotasEntrada({ notas, todas, parcial }) {
                 {parcial ? "Total filtrado" : "Total"} {fmtBRL(nota.valor_total)}
               </strong>
             </div>
-            <div className="mt-1 flex flex-wrap gap-x-4 text-xs text-zinc-600 dark:text-zinc-300">
-              <span>Emissão da NF {nota.data_emissao ? formatAgendaDate(nota.data_emissao) : "não informada"}</span>
-              <span>Entrada {nota.data_entrada ? formatAgendaDate(nota.data_entrada) : "—"}</span>
-              <span>Registro {nota.criado_em ? formatAgendaDateTime(nota.criado_em) : "—"}</span>
-              <span>Responsável · {nota.usuario_nome || "Sistema"}</span>
-              <span>{nota.itens.length} {nota.itens.length === 1 ? "item" : "itens"}</span>
-            </div>
+            <DadosEntrada nota={nota} />
           </div>
           <table aria-label={`Itens da NF ${nota.numero_nota}`} className="w-full text-right tabular-nums">
             <thead className="text-xs text-zinc-600 dark:text-zinc-300">
@@ -2207,8 +2223,8 @@ export default function Relatorios() {
     else if (tabName === "estoque_entradas") {
       dataList = estoqueReportData.entradas || [];
       exportTitle = "Entradas de Produtos";
-      exportHeaders = ["Data de emissão da NF", "Data de entrada", "Data Registro", "NF", "Série", "Fornecedor", "CPF/CNPJ", "Responsável", "Qtd Itens", "Valor Total (R$)", "Observações"];
-      exportKeys = ["data_emissao", "data_entrada", "criado_em", "numero_nota", "serie_nota", "fornecedor_nome", "fornecedor_cpf_cnpj", "usuario_nome", "itens_count", "valor_total", "observacoes"];
+      exportHeaders = ["Data de emissão da NF", "Data de entrada", "Gerou conta a pagar", "Data Registro", "NF", "Série", "Fornecedor", "CPF/CNPJ", "Responsável", "Qtd Itens", "Valor Total (R$)", "Observações"];
+      exportKeys = ["data_emissao", "data_entrada", "conta_pagar_texto", "criado_em", "numero_nota", "serie_nota", "fornecedor_nome", "fornecedor_cpf_cnpj", "usuario_nome", "itens_count", "valor_total", "observacoes"];
     }
     else if (tabName === "estoque_variacao_preco") {
       dataList = estoqueReportData.registros || [];
@@ -2293,7 +2309,8 @@ export default function Relatorios() {
 
     const entradas = tabName === "estoque_entradas";
     if (entradas) dataList = dataList.map(nota => ({
-      ...nota, fornecedor_cpf_cnpj: documentoEntrada(nota.fornecedor_cpf_cnpj), itens_count: nota.itens.length
+      ...nota, fornecedor_cpf_cnpj: documentoEntrada(nota.fornecedor_cpf_cnpj), itens_count: nota.itens.length,
+      conta_pagar_texto: nota.gerou_conta_pagar == null ? "—" : nota.gerou_conta_pagar ? "Sim" : "Não"
     }));
     const filteredList = dataList.filter(item => {
       if (entradas) {
@@ -7411,6 +7428,7 @@ const renderHelpContent = (reportId, comparativo) => {
           <HelpSection title="Campos Exibidos">
             <p>Informe o número exato da NF, incluindo zeros à esquerda. Combine com período e fornecedor para distinguir notas com o mesmo número. A busca nos resultados mantém as notas completas.</p>
             <p><strong>Quem Realizou (Responsável):</strong> Nome do usuário autenticado no sistema no momento em que a entrada foi registrada.</p>
+            <p><strong>Gerou conta a pagar</strong> indica se a entrada originou uma despesa no financeiro, mesmo que já tenha sido paga ou excluída.</p>
             <p><strong>Emissão e entrada:</strong> A emissão é a data impressa na nota. O período considera a entrada, registrada automaticamente ao confirmar. Notas antigas preservam a data de entrada original e podem não ter emissão informada.</p>
             <p><strong>Nota Fiscal / Série / Fornecedor:</strong> Identificação completa do documento fiscal e fornecedor emissor.</p>
             <p><strong>Itens Registrados:</strong> Lista detalhada com produto, quantidade recebida, custo unitário e subtotal.</p>
