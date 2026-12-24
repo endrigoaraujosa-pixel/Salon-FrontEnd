@@ -2,6 +2,8 @@ import { REPORTS_LIST, canViewReport } from "../lib/reportAccess";
 import '../styles/mobile-records.css';
 import { agruparFaturamentoMensal, filtrarFaturamento, mesesDoPeriodo } from "../lib/faturamentoMensal.mjs";
 import PageLoadState from "../components/PageLoadState";
+import "../styles/notas-entrada.css";
+import { flushSync } from "react-dom";
 import React, { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import http from "../api";
@@ -18,7 +20,7 @@ import SearchableSelect from "../components/SearchableSelect";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "../components/ui/dialog";
 import { Popover, PopoverTrigger, PopoverContent } from "../components/ui/popover";
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from "../components/ui/tooltip";
-import { FileText, Banknote, Package, TrendingUp, TrendingDown, User, Printer, Search, ArrowUpDown, Tag, Scissors, Clock, HelpCircle, Filter, ArrowLeft, AlertTriangle, AlertCircle, Coins, Flame, Zap, Calendar, Sliders, ClipboardList, Eye, CreditCard, ChevronLeft, ChevronRight, Percent, PackagePlus, ChevronDown } from "lucide-react";
+import { FileText, Banknote, Package, TrendingUp, TrendingDown, User, Printer, Search, ArrowUpDown, Tag, Scissors, Clock, HelpCircle, Filter, ArrowLeft, AlertTriangle, AlertCircle, Coins, Flame, Zap, Calendar, Sliders, ClipboardList, Eye, CreditCard, ChevronLeft, ChevronRight, Percent, ChevronDown } from "lucide-react";
 import { ResponsiveContainer, CartesianGrid, XAxis, YAxis, Tooltip as ChartTooltip, Legend, BarChart, Bar, LineChart, Line, PieChart, Pie, Cell } from "recharts";
 
 const fmtBRL = (n) => (n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -145,6 +147,122 @@ const splitRowsForPrint = (rows, firstPageSize = 27, followingPageSize = 42) => 
 };
 
 const formatStockQuantity = (value) => Number(value || 0).toLocaleString("pt-BR", { maximumFractionDigits: 3 });
+
+function documentoEntrada(valor) {
+  const documento = valor?.trim() || "";
+  if (/^\d{11}$/.test(documento)) return documento.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+  if (/^[A-Za-z0-9]{12}\d{2}$/.test(documento)) return documento.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
+  return documento;
+}
+
+function ResumoEntradas({ notas }) {
+  let itens = 0;
+  const quantidades = new Map();
+  let centavos = 0;
+  for (const nota of notas) {
+    centavos += Math.round(nota.valor_total * 100);
+    for (const item of nota.itens) {
+      itens++;
+      const unidade = item.unidade_medida || "un";
+      quantidades.set(unidade, (quantidades.get(unidade) || 0) + Math.round(item.quantidade * 1000));
+    }
+  }
+  return (
+    <dl className="grid grid-cols-2 md:grid-cols-4 rounded-xl border bg-white dark:bg-zinc-900 tabular-nums">
+      {[
+        ["Notas fiscais", notas.length],
+        ["Itens", itens],
+        ["Quantidade", Array.from(quantidades, ([unidade, valor]) =>
+          `${formatStockQuantity(valor / 1000)} ${unidade}`).join(" · ") || "0"],
+        ["Valor total", fmtBRL(centavos / 100)]
+      ].map(([label, valor]) => (
+        <div key={label} className="px-3 py-2">
+          <dt className="text-xs text-zinc-500 dark:text-zinc-400">{label}</dt>
+          <dd className="text-base font-bold [overflow-wrap:anywhere]">{valor}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function DadosEntrada({ nota }) {
+  const entrada = nota.data_entrada ? formatAgendaDate(nota.data_entrada) : "—";
+  const mesmoDia = nota.criado_em && formatAgendaDate(nota.criado_em) === entrada;
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-300 tabular-nums">
+      <span>Emissão da NF <b className="font-medium">{nota.data_emissao ? formatAgendaDate(nota.data_emissao) : "não informada"}</b></span>
+      <span>Entrada <b className="font-medium">{mesmoDia ? formatAgendaDateTime(nota.criado_em) : entrada}</b></span>
+      <span className="inline-flex items-center gap-1">
+        Gerou conta a pagar
+        <b className={`rounded px-1.5 py-0.5 font-semibold ${nota.gerou_conta_pagar
+          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+          : "bg-zinc-200 text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200"}`}>
+          {nota.conta_pagar_texto}
+        </b>
+      </span>
+      {nota.criado_em && !mesmoDia && <span>Registro {formatAgendaDateTime(nota.criado_em)}</span>}
+      <span>Responsável · {nota.usuario_nome || "Sistema"}</span>
+      <span>{nota.itens.length} {nota.itens.length === 1 ? "item" : "itens"}</span>
+    </div>
+  );
+}
+
+function NotasEntrada({ notas, todas, parcial }) {
+  const [imprimindo, setImprimindo] = useState(false);
+  useEffect(() => {
+    const iniciar = () => flushSync(() => setImprimindo(true));
+    const finalizar = () => setImprimindo(false);
+    window.addEventListener("beforeprint", iniciar);
+    window.addEventListener("afterprint", finalizar);
+    return () => {
+      window.removeEventListener("beforeprint", iniciar);
+      window.removeEventListener("afterprint", finalizar);
+    };
+  }, []);
+  if (!notas.length) return <p className="py-6 text-center text-sm">Nenhuma entrada encontrada. Confira o período, a NF e os demais filtros.</p>;
+  return (
+    <div className="notas-entrada space-y-3">
+      {parcial && <p className="text-xs">Quantidades e valores consideram apenas os itens filtrados.</p>}
+      {(imprimindo ? todas : notas).map(nota => (
+        <article key={nota.id} className="rounded-xl border bg-white dark:bg-zinc-900 text-sm [overflow-wrap:anywhere]">
+          <div className="rounded-t-xl bg-zinc-50 dark:bg-zinc-800/70 px-3 py-2">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h3 className="font-bold">NF {nota.numero_nota || "S/N"} · Série {nota.serie_nota || "—"}</h3>
+              <span className="font-semibold">
+                {nota.fornecedor_nome || "Fornecedor não informado"}
+                {nota.fornecedor_cpf_cnpj && (
+                  <span className="font-normal text-xs text-zinc-600 dark:text-zinc-300">
+                    {" · "}{nota.fornecedor_cpf_cnpj.replace(/[^a-z0-9]/gi, "").length === 11 ? "CPF" : "CNPJ"} {nota.fornecedor_cpf_cnpj}
+                  </span>
+                )}
+              </span>
+              <strong className="ml-auto text-emerald-700 dark:text-emerald-400 tabular-nums">
+                {parcial ? "Total filtrado" : "Total"} {fmtBRL(nota.valor_total)}
+              </strong>
+            </div>
+            <DadosEntrada nota={nota} />
+          </div>
+          <table aria-label={`Itens da NF ${nota.numero_nota}`} className="w-full text-right tabular-nums">
+            <thead className="text-xs text-zinc-600 dark:text-zinc-300">
+              <tr><th className="text-left">Produto</th><th>Quantidade</th><th>Custo unitário</th><th>Subtotal</th></tr>
+            </thead>
+            <tbody>
+              {nota.itens.map(it => (
+                <tr key={it.id} className="border-t hover:bg-zinc-50 dark:hover:bg-zinc-800">
+                  <td className="text-left font-medium">{it.produto_nome}</td>
+                  <td data-label="Qtd.">{formatStockQuantity(it.quantidade)} {it.unidade_medida || "un"}</td>
+                  <td data-label="Unitário">{fmtBRL(it.valor_custo)}</td>
+                  <td data-label="Subtotal" className="font-semibold">{fmtBRL(it.subtotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {nota.observacoes && <p className="border-t px-3 py-1.5 text-xs whitespace-pre-wrap"><b>Observações</b> · {nota.observacoes}</p>}
+        </article>
+      ))}
+    </div>
+  );
+}
 
 const formatReportQuantidade = (qtd, item) => {
   const qty = Number(Number(qtd || 0).toFixed(3));
@@ -377,9 +495,12 @@ export default function Relatorios() {
   // Estados para filtros
   const [colaboradores, setColaboradores] = useState([]);
   const [colaboradorId, setColaboradorId] = useState("todos"); // Usado no Caixa
-  const [categoriesList, setCategoriesList] = useState([]);
+  const [opcoesEntrada, setOpcoesEntrada] = useState({ produtos: [], categorias: [] });
+  const [categoriasGerais, setCategoriesList] = useState([]);
+  const categoriesList = tab === "estoque_entradas" ? opcoesEntrada.categorias : categoriasGerais;
 
-  const [produtosList, setProdutosList] = useState([]);
+  const [produtosGerais, setProdutosList] = useState([]);
+  const produtosList = tab === "estoque_entradas" ? opcoesEntrada.produtos : produtosGerais;
   const [servicosList, setServicosList] = useState([]);
   const [clientesList, setClientesList] = useState([]);
   const [empresa, setEmpresa] = useState(null);
@@ -418,9 +539,12 @@ export default function Relatorios() {
 
   // Estoque specific states
   const [estoqueReportData, setEstoqueReportData] = useState(null);
-  const [filterEstoqueCategorias, setFilterEstoqueCategorias] = useState([]);
+  const selecaoCategorias = useState([]);
+  const selecaoEntrada = useState([]);
+  const [filterEstoqueCategorias, setFilterEstoqueCategorias] = tab === "estoque_entradas" ? selecaoEntrada : selecaoCategorias;
   const [filterEstoqueProduto, setFilterEstoqueProduto] = useState("todos");
   const [fornecedoresList, setFornecedoresList] = useState([]);
+  const [numeroNotaEntrada, setNumeroNotaEntrada] = useState("");
   const [filterFornecedorEntradas, setFilterFornecedorEntradas] = useState("todos");
   const [filterApenasVariacao, setFilterApenasVariacao] = useState(false);
   const [searchEstoqueQuery, setSearchEstoqueQuery] = useState("");
@@ -429,7 +553,8 @@ export default function Relatorios() {
   const [estoquePage, setEstoquePage] = useState(1);
 
   useEffect(() => {
-    const tabParam = searchParams.get("tab");
+    const requestedTab = searchParams.get("tab");
+    const tabParam = requestedTab === "estoque_entrada" ? "estoque_entradas" : requestedTab;
     if (tabParam) {
       const found = REPORTS_LIST.find(r => r.id === tabParam);
       if (found && canViewReport(user, tabParam)) {
@@ -456,7 +581,9 @@ export default function Relatorios() {
       const cache = filterRequests.current;
       if (!cache.has(path)) {
         cache.set(path, http.get(path, { timeout: 30000 }).then(({ data }) => {
-          if (path !== "/configuracoes/empresa" && !Array.isArray(data)) throw new Error("Resposta de filtro inválida");
+          if (path === "/relatorios/estoque/entradas/filtros") {
+            if (!Array.isArray(data?.produtos) || !Array.isArray(data?.categorias)) throw new Error("Filtros de entrada inválidos");
+          } else if (path !== "/configuracoes/empresa" && !Array.isArray(data)) throw new Error("Resposta de filtro inválida");
           apply(data);
         }).catch(error => {
           cache.delete(path);
@@ -475,9 +602,14 @@ export default function Relatorios() {
     if (needs("caixa", "produtos", "servicos", "cartoes")) load("/configuracoes/taxas-cartao", setFormasCartaoList);
     if (needs("cartoes")) load("/adquirentes", setAdquirentesList);
     if (needs("servicos")) load("/servicos", setServicosList);
-    if (operational || needs("produtos") || usaProdutoEstoque(selectedReport)) load("/produtos", setProdutosList);
+    if (needs("estoque_entradas")) {
+      load("/relatorios/estoque/entradas/filtros", data => {
+        setOpcoesEntrada(data);
+        setFilterEstoqueCategorias(data.categorias.map(c => c.id));
+      });
+    } else if (operational || needs("produtos") || usaProdutoEstoque(selectedReport)) load("/produtos", setProdutosList);
     if (usaFornecedor(selectedReport)) load("/fornecedores/opcoes", setFornecedoresList);
-    if (operational || stock || needs("dre")) load("/categorias", rows => {
+    if (!needs("estoque_entradas") && (operational || stock || needs("dre"))) load("/categorias", rows => {
       setCategoriesList(rows);
       setFilterEstoqueCategorias(rows.map(c => c.id));
     });
@@ -745,7 +877,8 @@ export default function Relatorios() {
         });
     }
     if (tab && tab.startsWith("estoque")) {
-      const catsParam = filterEstoqueCategorias.join(",");
+      const todasCategorias = filterEstoqueCategorias.length === categoriesList.length;
+      const catsParam = tab === "estoque_entradas" && todasCategorias ? undefined : filterEstoqueCategorias.join(",");
       const prodId = !usaProdutoEstoque(tab) || filterEstoqueProduto === "todos" ? undefined : filterEstoqueProduto;
 
       let endpoint = "";
@@ -768,6 +901,7 @@ export default function Relatorios() {
         data_fim: to,
         categorias: catsParam,
         produto_id: prodId,
+        numero_nota: tab === "estoque_entradas" ? numeroNotaEntrada.trim() || undefined : undefined,
         fornecedor_id: !usaFornecedor(tab) || filterFornecedorEntradas === "todos" ? undefined : filterFornecedorEntradas,
         apenas_com_variacao: tab === "estoque_variacao_preco" ? filterApenasVariacao : undefined
       };
@@ -1360,6 +1494,7 @@ export default function Relatorios() {
 
   const handleSelectReport = (reportId) => {
     if (!canViewReport(user, reportId)) return;
+    setNumeroNotaEntrada("");
     setSelectedReport(reportId);
     setTab(reportId);
     setIsGenerated(false);
@@ -1382,6 +1517,11 @@ export default function Relatorios() {
     if (tab === "produtos") {
       setProdutosPage(1);
     }
+    if (tab === "estoque_entradas") {
+      if (!from || !to || from > to) return toast.error("Informe um período válido.");
+      if (categoriesList.length && !filterEstoqueCategorias.length) return toast.error("Selecione ao menos uma categoria ou marque todas.");
+      setSearchEstoqueQuery("");
+    }
     setIsGenerated(true);
     setMobileFiltersOpen(false);
     setEstoquePage(1);
@@ -1392,6 +1532,7 @@ export default function Relatorios() {
       filterColaboradorServico, filterServico, filterFormaPagamentoServico, filterClienteServico, filterStatusServico,
       filterDreCategory, filterDreStatus,
       filterOperacionalColab, filterOperacionalCatServico, filterOperacionalCatProduto,
+      numeroNotaEntrada: numeroNotaEntrada.trim(),
       filterEstoqueCategorias, filterEstoqueProduto, filterFornecedorEntradas, filterApenasVariacao,
       filterClienteCancelados,
       comparativoAtualInicio, comparativoAtualFim, comparativoAnteriorInicio, comparativoAnteriorFim,
@@ -1453,6 +1594,7 @@ export default function Relatorios() {
     (tab && tab.startsWith("estoque") && (
       JSON.stringify(generatedFilters.filterEstoqueCategorias) !== JSON.stringify(filterEstoqueCategorias) ||
       (usaProdutoEstoque(tab) && generatedFilters.filterEstoqueProduto !== filterEstoqueProduto) ||
+      (tab === "estoque_entradas" && generatedFilters.numeroNotaEntrada !== numeroNotaEntrada.trim()) ||
       (usaFornecedor(tab) && generatedFilters.filterFornecedorEntradas !== filterFornecedorEntradas) ||
       (tab === "estoque_variacao_preco" && generatedFilters.filterApenasVariacao !== filterApenasVariacao)
     ))
@@ -1468,6 +1610,7 @@ export default function Relatorios() {
   }, [searchQuery, tab, selectedReport]);
 
   const renderEstoqueReport = (tabName) => {
+    if (tabName !== selectedReport) return null;
     if (!isGenerated) {
       return (
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-8 text-center text-zinc-500 max-w-lg mx-auto shadow-sm">
@@ -2080,81 +2223,8 @@ export default function Relatorios() {
     else if (tabName === "estoque_entradas") {
       dataList = estoqueReportData.entradas || [];
       exportTitle = "Entradas de Produtos";
-      exportHeaders = ["Data Entrada", "Data Registro", "NF / Série", "Fornecedor", "Responsável", "Qtd Itens", "Valor Total (R$)", "Observações"];
-      exportKeys = ["data_entrada", "criado_em", "numero_nota", "fornecedor_nome", "usuario_nome", "itens_count", "valor_total", "observacoes"];
-
-      const totalEntradas = estoqueReportData.totais?.total_entradas || 0;
-      const totalItens = estoqueReportData.totais?.total_itens || 0;
-      const totalQtd = estoqueReportData.totais?.total_quantidade || 0;
-      const totalValor = estoqueReportData.totais?.total_valor || 0;
-
-      kpis = [
-        { label: "Notas de Entrada", value: totalEntradas, icon: FileText, color: "text-emerald-600", bg: "bg-emerald-50" },
-        { label: "Itens Registrados", value: totalItens, icon: PackagePlus, color: "text-blue-500", bg: "bg-blue-50" },
-        { label: "Quantidade de Produtos", value: formatStockQuantity(totalQtd), icon: Package, color: "text-amber-500", bg: "bg-amber-50" },
-        { label: "Valor Total das Entradas", value: fmtBRL(totalValor), icon: Coins, color: "text-emerald-700", bg: "bg-emerald-50" }
-      ];
-
-      headers = [
-        { label: "Data Entrada", key: "data_entrada" },
-        { label: "Nota / Série", key: "numero_nota" },
-        { label: "Fornecedor", key: "fornecedor_nome" },
-        { label: "Quem Realizou", key: "usuario_nome" },
-        { label: "Itens / Quantidades", key: "itens" },
-        { label: "Valor Total", key: "valor_total" },
-        { label: "Observações", key: "observacoes" }
-      ];
-
-      rowRenderer = (item) => {
-        const dateFormatted = item.data_entrada 
-          ? formatAgendaDate(item.data_entrada)
-          : '-';
-        const createdAtFormatted = item.criado_em 
-          ? formatAgendaDateTime(item.criado_em)
-          : '-';
-
-        return (
-          <>
-            <td className="px-4 py-3 whitespace-nowrap text-zinc-700 dark:text-zinc-300">
-              <div className="font-semibold">{dateFormatted}</div>
-              <div className="text-[10px] text-zinc-400 font-mono">Reg: {createdAtFormatted}</div>
-            </td>
-            <td className="px-4 py-3 whitespace-nowrap font-mono">
-              <div className="font-bold text-zinc-800 dark:text-zinc-100">NF: {item.numero_nota || 'S/N'}</div>
-              <div className="text-[10px] text-zinc-400">Série: {item.serie_nota || 'S/S'}</div>
-            </td>
-            <td className="px-4 py-3 font-semibold text-zinc-800 dark:text-zinc-200">
-              {item.fornecedor_nome || 'Não informado'}
-            </td>
-            <td className="px-4 py-3 text-zinc-700 dark:text-zinc-300">
-              <div className="flex items-center gap-1.5 font-medium">
-                <User className="w-3.5 h-3.5 text-[#84A59D]" />
-                <span>{item.usuario_nome || 'Sistema'}</span>
-              </div>
-            </td>
-            <td className="px-4 py-3 text-xs">
-              <div className="space-y-1 max-w-xs">
-                {(item.itens || []).map((it, i) => (
-                  <div key={i} className="flex justify-between items-center text-[11px] bg-zinc-50 dark:bg-zinc-950 p-1.5 rounded border border-zinc-200/60 dark:border-zinc-800">
-                    <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate max-w-[140px]" title={it.produto_nome}>
-                      {it.produto_nome}
-                    </span>
-                    <span className="font-mono text-zinc-600 dark:text-zinc-400 font-semibold whitespace-nowrap ml-2">
-                      {formatStockQuantity(it.quantidade)} {it.unidade_medida || 'un'} × {fmtBRL(it.valor_custo)} = {fmtBRL(it.subtotal)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </td>
-            <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
-              {fmtBRL(item.valor_total)}
-            </td>
-            <td className="px-4 py-3 text-zinc-500 text-xs italic max-w-xs truncate" title={item.observacoes}>
-              {item.observacoes || '-'}
-            </td>
-          </>
-        );
-      };
+      exportHeaders = ["Data de emissão da NF", "Data de entrada", "Gerou conta a pagar", "Data Registro", "NF", "Série", "Fornecedor", "CPF/CNPJ", "Responsável", "Qtd Itens", "Valor Total (R$)", "Observações"];
+      exportKeys = ["data_emissao", "data_entrada", "conta_pagar_texto", "criado_em", "numero_nota", "serie_nota", "fornecedor_nome", "fornecedor_cpf_cnpj", "usuario_nome", "itens_count", "valor_total", "observacoes"];
     }
     else if (tabName === "estoque_variacao_preco") {
       dataList = estoqueReportData.registros || [];
@@ -2237,7 +2307,19 @@ export default function Relatorios() {
       };
     }
 
+    const entradas = tabName === "estoque_entradas";
+    if (entradas) dataList = dataList.map(nota => ({
+      ...nota, fornecedor_cpf_cnpj: documentoEntrada(nota.fornecedor_cpf_cnpj), itens_count: nota.itens.length,
+      conta_pagar_texto: nota.gerou_conta_pagar == null ? "—" : nota.gerou_conta_pagar ? "Sim" : "Não"
+    }));
     const filteredList = dataList.filter(item => {
+      if (entradas) {
+        const query = normalizeReportSearch(searchEstoqueQuery);
+        const documento = query.replace(/[\s./-]/g, "");
+        if (documento && item.fornecedor_cpf_cnpj.toLowerCase().replace(/[\s./-]/g, "").includes(documento)) return true;
+        return !query || [item.fornecedor_nome, item.numero_nota, item.serie_nota, item.usuario_nome, item.observacoes,
+          ...item.itens.map(it => it.produto_nome)].some(text => normalizeReportSearch(String(text ?? "")).includes(query));
+      }
       if (!searchEstoqueQuery) return true;
       const query = searchEstoqueQuery.toLowerCase();
       
@@ -2257,6 +2339,10 @@ export default function Relatorios() {
       let valA = a[sortEstoqueField];
       let valB = b[sortEstoqueField];
 
+      if (entradas && (typeof valA === "string" || typeof valB === "string")) {
+        const order = String(valA ?? "").localeCompare(String(valB ?? ""), "pt-BR", { numeric: true, sensitivity: "base" });
+        return sortEstoqueDirection === "asc" ? order : -order;
+      }
       if (typeof valA === "string") {
         valA = valA.toLowerCase();
         valB = valB.toLowerCase();
@@ -2285,7 +2371,8 @@ export default function Relatorios() {
 
     return (
       <TooltipProvider delayDuration={150}>
-        <div className="space-y-6">
+        <div className={entradas ? "space-y-3 min-w-0" : "space-y-6"}>
+        {entradas && <ResumoEntradas notas={sortedList} />}
         {kpis.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {kpis.map((kpi, idx) => {
@@ -2328,8 +2415,8 @@ export default function Relatorios() {
           </div>
         )}
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 no-print">
-          <div className="relative flex-1 max-w-md">
+        <div className={entradas ? "flex flex-wrap items-center justify-between gap-2 no-print" : "bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 no-print"}>
+          <div className={entradas ? "relative flex-1 min-w-[12rem]" : "relative flex-1 max-w-md"}>
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
             <Input
               type="text"
@@ -2343,7 +2430,25 @@ export default function Relatorios() {
             />
           </div>
 
-          <div className="flex items-center gap-2">
+          {entradas && (
+            <div className="flex flex-wrap gap-1 items-center">
+              <select aria-label="Ordenar notas por" className="rounded-lg border bg-white dark:bg-zinc-900 text-xs h-9 px-2"
+                value={sortEstoqueField || "data_entrada"} onChange={e => handleSort(e.target.value)}>
+                <option value="data_entrada">Data de entrada</option>
+                <option value="data_emissao">Emissão da NF</option>
+                <option value="numero_nota">Número da NF</option>
+                <option value="fornecedor_nome">Fornecedor</option>
+                <option value="usuario_nome">Responsável</option>
+                <option value="itens_count">Itens</option>
+                <option value="valor_total">Valor total</option>
+                <option value="observacoes">Observações</option>
+              </select>
+              <Button size="sm" variant="outline" onClick={() => handleSort(sortEstoqueField || "data_entrada")}>
+                {!sortEstoqueField || sortEstoqueDirection === "desc" ? "↓ Decrescente" : "↑ Crescente"}
+              </Button>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -2371,6 +2476,11 @@ export default function Relatorios() {
           </div>
         </div>
 
+        {entradas ? (
+          <NotasEntrada notas={paginatedList} todas={sortedList}
+            parcial={generatedFilters?.filterEstoqueProduto !== "todos" ||
+              (generatedFilters?.filterEstoqueCategorias.length > 0 && generatedFilters.filterEstoqueCategorias.length < categoriesList.length)} />
+        ) : (
           <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-sm overflow-hidden">
           {selectedReport === "estoque_movimentacao" && (
             <div className="flex flex-wrap items-center gap-4 px-4 py-2.5 bg-zinc-50 dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800 text-[10px] font-bold text-zinc-450 dark:text-zinc-400 uppercase tracking-wider no-print">
@@ -2435,6 +2545,7 @@ export default function Relatorios() {
             </table>
           </div>
         </div>
+        )}
         {totalPages > 1 && (
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-sm select-none no-print">
             <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">
@@ -2717,7 +2828,7 @@ export default function Relatorios() {
 
   return (
     <div className="reports-print-root mobile-layout p-4 sm:p-6 lg:p-8 fade-in max-w-[1600px] mx-auto w-full overflow-x-hidden">
-      <div className="no-print"><PageHeader overline="Análise" title="Relatórios" /></div>
+      {selectedReport !== "estoque_entradas" && <div className="no-print"><PageHeader overline="Análise" title="Relatórios" /></div>}
 
       <style>{`
         .report-print-header { display: none; }
@@ -2884,6 +2995,8 @@ export default function Relatorios() {
             ) : (
               <p><strong>Período:</strong> {formatAgendaDate(generatedFilters?.from || from)} a {formatAgendaDate(generatedFilters?.to || to)}</p>
             )}
+            {selectedReport === "estoque_entradas" && generatedFilters?.numeroNotaEntrada &&
+              <p>NF {generatedFilters.numeroNotaEntrada}</p>}
             <p><strong>Emitido:</strong> {formatAgendaDateTime(new Date())}</p>
             {user?.name && <p><strong>Responsável:</strong> {user.name}</p>}
           </div>
@@ -2955,7 +3068,7 @@ export default function Relatorios() {
       ) : (
         <div className="relative">
           {/* Sticky Header Container */}
-          <div className="sticky top-0 pt-3 sm:pt-4 pb-2 z-30 bg-zinc-50/95 dark:bg-zinc-950/95 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 mb-4 sm:mb-6 no-print -mx-3 sm:-mx-6 px-3 sm:px-6">
+          <div className={tab === "estoque_entradas" ? "cabecalho-entradas no-print" : "sticky top-0 pt-3 sm:pt-4 pb-2 z-30 bg-zinc-50/95 dark:bg-zinc-950/95 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 mb-4 sm:mb-6 no-print -mx-3 sm:-mx-6 px-3 sm:px-6"}>
             {/* Back Navigation Bar */}
           <div className="flex items-center justify-between mb-3 sm:mb-6 border-b border-zinc-200 dark:border-zinc-800 pb-3 sm:pb-4 no-print">
             <button
@@ -2998,7 +3111,7 @@ export default function Relatorios() {
                   </DialogContent>
                 </Dialog>
               </div>
-              <p className="text-xs text-zinc-500 mt-1 max-w-3xl">
+              <p hidden={tab === "estoque_entradas" && isGenerated} className="text-xs text-zinc-500 mt-1 max-w-3xl">
                 {REPORTS_LIST.find(r => r.id === selectedReport)?.description}
               </p>
             </div>
@@ -3007,15 +3120,30 @@ export default function Relatorios() {
           {/* Filters Card */}
           <div className={`bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 sm:p-5 mb-4 sm:mb-6 shadow-sm no-print ${selectedReport === "comparativo_desempenho" ? "comparativo-filter-panel" : ""}`}>
             <div 
+              role={tab === "estoque_entradas" ? "button" : undefined}
+              tabIndex={tab === "estoque_entradas" ? 0 : undefined}
+              aria-expanded={tab === "estoque_entradas" ? mobileFiltersOpen : undefined}
+              onKeyDown={e => {
+                if (tab === "estoque_entradas" && ["Enter", " "].includes(e.key)) {
+                  e.preventDefault();
+                  setMobileFiltersOpen(open => !open);
+                }
+              }}
               onClick={() => setMobileFiltersOpen(!mobileFiltersOpen)}
-              className="flex items-center justify-between cursor-pointer md:cursor-default"
+              className={`flex items-center justify-between cursor-pointer ${tab === "estoque_entradas" ? "" : "md:cursor-default"}`}
             >
               <div className="flex items-center gap-2 text-[#3A4F4A] dark:text-[#A8C3BC] font-semibold text-xs">
                 <Filter className="w-4 h-4 text-[#84A59D]" />
-                <span>Filtros do Relatório</span>
+                <span>{tab === "estoque_entradas" && isGenerated && !mobileFiltersOpen
+                  ? (hasChanges ? "Filtros alterados · Gere novamente" : "Filtros")
+                  : "Filtros do Relatório"}</span>
+                {tab === "estoque_entradas" && !mobileFiltersOpen && generatedFilters?.numeroNotaEntrada &&
+                  <span className="[overflow-wrap:anywhere]">NF {generatedFilters.numeroNotaEntrada}</span>}
                 {isGenerated && !mobileFiltersOpen && (
                   <span className="text-[11px] font-normal text-zinc-500 dark:text-zinc-400 ml-1.5 truncate max-w-[160px] sm:max-w-none">
-                    {tab === "comparativo_desempenho"
+                    {tab === "estoque_entradas" && generatedFilters
+                      ? `${formatAgendaDate(generatedFilters.from)} a ${formatAgendaDate(generatedFilters.to)}`
+                      : tab === "comparativo_desempenho"
                       ? `(${formatAgendaDate(comparativoAtualInicio)}–${formatAgendaDate(comparativoAtualFim)} vs ${formatAgendaDate(comparativoAnteriorInicio)}–${formatAgendaDate(comparativoAnteriorFim)})`
                       : mensal
                         ? `(${meses.length ? meses.map(nomeMes).join(", ") : "Todos os meses"})`
@@ -3023,7 +3151,7 @@ export default function Relatorios() {
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-1.5 md:hidden">
+              <div className={`flex items-center gap-1.5 ${tab === "estoque_entradas" ? "" : "md:hidden"}`}>
                 <span className="text-[11px] font-semibold text-[#84A59D]">
                   {mobileFiltersOpen ? "Ocultar" : "Editar Filtros"}
                 </span>
@@ -3031,7 +3159,7 @@ export default function Relatorios() {
               </div>
             </div>
 
-            <div className={`${mobileFiltersOpen ? "block" : "hidden md:block"} mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800`}>
+            <div className={`${mobileFiltersOpen ? "block" : tab === "estoque_entradas" ? "hidden" : "hidden md:block"} mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-800`}>
               {tab === "comparativo_desempenho" ? (
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -3599,6 +3727,20 @@ export default function Relatorios() {
                     </div>
                   )}
 
+                  {tab === "estoque_entradas" && (
+                    <div className="w-full md:max-w-[13rem]">
+                      <Label htmlFor="numero-nota-entrada" className="text-[10px] uppercase font-bold tracking-wider">Número da NF</Label>
+                      <Input id="numero-nota-entrada" type="search" maxLength={100} placeholder="Número exato da nota"
+                        value={numeroNotaEntrada} onChange={e => setNumeroNotaEntrada(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === "Enter" && !loadingReport && !loadingFilters) {
+                            e.preventDefault();
+                            handleGenerate();
+                          }
+                        }} />
+                    </div>
+                  )}
+
                   {usaFornecedor(tab) && (
                     <div className="w-full md:max-w-xs">
                       <Label className="text-[10px] uppercase font-bold text-zinc-550 tracking-wider">Fornecedor</Label>
@@ -3664,7 +3806,7 @@ export default function Relatorios() {
           </div> {/* Fim do Sticky Header Container */}
 
           {/* Results Area */}
-          {!isGenerated ? (
+          {!isGenerated ? (tab === "estoque_entradas" ? null : (
             <div className="bg-white border border-zinc-200 rounded-xl p-12 text-center text-zinc-500 shadow-sm max-w-lg mx-auto my-8 no-print">
               <div className="flex justify-center mb-4 text-[#84A59D]">
                 <Search className="w-12 h-12 stroke-[1.5] animate-pulse" />
@@ -3678,7 +3820,7 @@ export default function Relatorios() {
                 Gerar Consulta
               </Button>
             </div>
-          ) : reportError ? <PageLoadState error={reportError} onRetry={handleGenerate} /> : loadingReport ? (
+          )) : reportError ? <PageLoadState error={reportError} onRetry={handleGenerate} /> : loadingReport ? (
             <div className="text-zinc-400 p-12 text-center bg-white border border-zinc-200 rounded-xl shadow-sm no-print">
               <div className="flex justify-center mb-3">
                 <span className="w-8 h-8 border-4 border-[#84A59D] border-t-transparent rounded-full animate-spin"></span>
@@ -7284,10 +7426,12 @@ const renderHelpContent = (reportId, comparativo) => {
             <p>Utilize para auditorias de recebimento de notas fiscais, conferência de custos de aquisição de mercadorias, conciliação com Contas a Pagar e auditoria de responsabilidade operacional por cada lançamento no sistema.</p>
           </HelpSection>
           <HelpSection title="Campos Exibidos">
+            <p>Informe o número exato da NF, incluindo zeros à esquerda. Combine com período e fornecedor para distinguir notas com o mesmo número. A busca nos resultados mantém as notas completas.</p>
             <p><strong>Quem Realizou (Responsável):</strong> Nome do usuário autenticado no sistema no momento em que a entrada foi registrada.</p>
-            <p><strong>Data da Entrada / Registro:</strong> Data informada da nota e carimbo de data/hora do lançamento no sistema.</p>
+            <p><strong>Gerou conta a pagar</strong> indica se a entrada originou uma despesa no financeiro, mesmo que já tenha sido paga ou excluída.</p>
+            <p><strong>Emissão e entrada:</strong> A emissão é a data impressa na nota. O período considera a entrada, registrada automaticamente ao confirmar. Notas antigas preservam a data de entrada original e podem não ter emissão informada.</p>
             <p><strong>Nota Fiscal / Série / Fornecedor:</strong> Identificação completa do documento fiscal e fornecedor emissor.</p>
-            <p><strong>Itens Registrados:</strong> Lista detalhada com produto, categoria, quantidade recebida, custo unitário e subtotal.</p>
+            <p><strong>Itens Registrados:</strong> Lista detalhada com produto, quantidade recebida, custo unitário e subtotal.</p>
           </HelpSection>
         </div>
       );

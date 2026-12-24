@@ -1,4 +1,5 @@
 import { groupCatalog, normalizeText } from "../lib/groupCatalog";
+import { fornecedorOption, filterFornecedor } from "../lib/fornecedorOptions";
 import usePageLoad from "../hooks/usePageLoad";
 import PageLoadState from "../components/PageLoadState";
 import React, { useEffect, useState } from "react";
@@ -17,7 +18,6 @@ import AuditModal from "../components/AuditModal";
 import SearchableSelect from "../components/SearchableSelect";
 import { useAuth } from "../auth";
 
-const normalizeDocument = (value) => value.replace(/[\s./-]/g, "").toUpperCase();
 const historicalSupplier = "historical";
 
 const blank = { nome: "", categoria: "", categoria_id: "", unidade_medida: "un", quantidade_estoque: 0, estoque_minimo: 5, custo_unitario: 0, preco_venda: 0, fornecedor: "", ativo: true, comissao: 0, quantidade_por_unidade: 0, unidade_medida_insumo: "un", uso_exclusivo_servicos: false, ocultar_insumos: false };
@@ -525,12 +525,7 @@ export default function Produtos() {
 
   const matchingSuppliers = fornecedores.filter(fornecedor => fornecedor.nome_razosocial === form.fornecedor);
   const selectedSupplier = form.fornecedor_id || (matchingSuppliers.length === 1 ? matchingSuppliers[0].id : historicalSupplier);
-  const fornecedorOptions = fornecedores.map(({ id, nome_razosocial, cpf_cnpj }) => ({
-    value: id,
-    label: cpf_cnpj?.trim() ? `${nome_razosocial} · ${cpf_cnpj.trim()}` : nome_razosocial,
-    name: nome_razosocial,
-    document: normalizeDocument(cpf_cnpj || "")
-  }));
+  const fornecedorOptions = fornecedores.map(fornecedorOption);
   if (form.fornecedor && !fornecedorOptions.some(option => option.value === selectedSupplier)) {
     fornecedorOptions.push({
       value: selectedSupplier,
@@ -643,12 +638,7 @@ export default function Produtos() {
                         fornecedor_id: fornecedor.id
                       }));
                     }}
-                    filterOption={(option, query) => {
-                      const term = query.trim();
-                      const document = normalizeDocument(term);
-                      return normalizeText(option.name).includes(normalizeText(term))
-                        || (document !== "" && option.document.includes(document));
-                    }}
+                    filterOption={filterFornecedor}
                     placeholder="Selecione o fornecedor *"
                     searchPlaceholder="Pesquisar por nome ou CPF/CNPJ..."
                     emptyText="Nenhum fornecedor encontrado."
