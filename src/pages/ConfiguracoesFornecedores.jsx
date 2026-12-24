@@ -75,7 +75,7 @@ export default function ConfiguracoesFornecedores() {
     if (supplier) {
       setFornForm({
         nome_razosocial: supplier.nome_razosocial || "",
-        cpf_cnpj: supplier.cpf_cnpj || "",
+        cpf_cnpj: (supplier.cpf_cnpj || "").trimStart(),
         telefone: supplier.telefone || "",
         email: supplier.email || "",
         endereco: supplier.endereco || "",
@@ -94,12 +94,13 @@ export default function ConfiguracoesFornecedores() {
       return;
     }
 
+    const payload = { ...fornForm, cpf_cnpj: fornForm.cpf_cnpj.trim() };
     try {
       if (fornEditingId) {
-        await http.put(`/fornecedores/${fornEditingId}`, fornForm);
+        await http.put(`/fornecedores/${fornEditingId}`, payload);
         toast.success("Fornecedor atualizado com sucesso");
       } else {
-        await http.post("/fornecedores", fornForm);
+        await http.post("/fornecedores", payload);
         toast.success("Fornecedor criado com sucesso");
       }
       setFornDialogOpen(false);
@@ -320,7 +321,7 @@ export default function ConfiguracoesFornecedores() {
                 <Label className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">CPF / CNPJ</Label>
                 <Input
                   value={fornForm.cpf_cnpj}
-                  onChange={(e) => setFornForm({ ...fornForm, cpf_cnpj: e.target.value })}
+                  onChange={(e) => setFornForm({ ...fornForm, cpf_cnpj: e.target.value.trimStart() })}
                   placeholder="Ex: 00.000.000/0001-00"
                   className="mt-1 bg-zinc-50 dark:bg-zinc-950 border-zinc-250 dark:border-zinc-800 rounded-lg text-xs"
                 />

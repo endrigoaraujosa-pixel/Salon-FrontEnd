@@ -9,7 +9,6 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Switch } from "../components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from "../components/ui/dialog";
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "../components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
 import { Package, Plus, Edit2, Trash2, AlertTriangle, Percent, History, Printer, Folder, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
 import { Checkbox } from "../components/ui/checkbox";
@@ -521,6 +520,11 @@ export default function Produtos() {
 
   if (!pageInitialized || pageError) return <div className="p-6"><PageLoadState loading={pageLoading} error={pageError} onRetry={() => load()} /></div>;
 
+  const fornecedorOptions = fornecedores.map(nome => ({ value: nome, label: nome }));
+  if (form.fornecedor && !fornecedores.includes(form.fornecedor)) {
+    fornecedorOptions.push({ value: form.fornecedor, label: `${form.fornecedor} (histórico)` });
+  }
+
   return (
     <div className="p-6 lg:p-8 fade-in">
       <PageHeader 
@@ -612,23 +616,14 @@ export default function Produtos() {
 
                 <div>
                   <Label className="text-sm font-semibold text-zinc-750 dark:text-zinc-300 block mb-1.5">Fornecedor / Fabricante *</Label>
-                  <Select
-                    required
+                  <SearchableSelect
+                    options={fornecedorOptions}
                     value={form.fornecedor || ""}
                     onValueChange={(fornecedor) => setForm(current => ({ ...current, fornecedor }))}
-                  >
-                    <SelectTrigger aria-label="Fornecedor / Fabricante">
-                      <SelectValue placeholder="Selecione o fornecedor..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {fornecedores.map(nome => (
-                        <SelectItem key={nome} value={nome}>{nome}</SelectItem>
-                      ))}
-                      {form.fornecedor && !fornecedores.includes(form.fornecedor) && (
-                        <SelectItem value={form.fornecedor}>{form.fornecedor} (histórico)</SelectItem>
-                      )}
-                    </SelectContent>
-                  </Select>
+                    placeholder="Selecione o fornecedor *"
+                    searchPlaceholder="Pesquisar fornecedor..."
+                    emptyText="Nenhum fornecedor encontrado."
+                  />
                 </div>
               </div>
             </div>
