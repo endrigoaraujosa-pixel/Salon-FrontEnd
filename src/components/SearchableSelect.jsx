@@ -14,6 +14,7 @@ export default function SearchableSelect({
   emptyText = "Nenhum resultado encontrado.",
   className = "",
   triggerTestId = "",
+  triggerRef,
   disabled = false,
   contentClassName = "",
   wrapSelectedLabel = false,
@@ -38,6 +39,7 @@ export default function SearchableSelect({
           type="button"
           disabled={disabled}
           variant="outline"
+          ref={triggerRef}
           role="combobox"
           aria-expanded={open}
           data-testid={triggerTestId}

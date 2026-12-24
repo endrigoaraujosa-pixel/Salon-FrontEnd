@@ -1,0 +1,44 @@
+.notas-entrada { container-type: inline-size; }
+.notas-entrada :is(td, th) { padding: 5px 12px; }
+.notas-entrada :is(td, th):not(:first-child) { width: 15%; white-space: nowrap; }
+.notas-entrada td:first-child { white-space: normal; overflow-wrap: anywhere; }
+@media screen {
+  @container (max-width: 600px) {
+    .notas-entrada :is(table, tbody) { display: block; }
+    .notas-entrada thead { display: none; }
+    .notas-entrada tr {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      padding: 8px 12px;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .notas-entrada td:first-child { grid-column: 1 / -1; padding: 0; }
+    .notas-entrada td:not(:first-child) {
+      width: auto;
+      padding: 0;
+      white-space: normal;
+      text-align: right;
+    }
+    .notas-entrada td:nth-child(2) { text-align: left; }
+    .notas-entrada td[data-label]::before {
+      content: attr(data-label);
+      display: block;
+      font-size: 11px;
+      font-weight: 400;
+      opacity: .8;
+    }
+  }
+}
+@media print {
+  .notas-entrada { container-type: normal; }
+  .notas-entrada article > div { break-after: avoid; }
+  .notas-entrada tr { break-inside: avoid; }
+}
+
+.cabecalho-entradas > div { margin-bottom: 12px; }
+.cabecalho-entradas > div:first-child { padding-bottom: 8px; }
+.cabecalho-entradas > div:last-child { padding: 12px; }
+.cabecalho-entradas [role=button][aria-expanded] > div:first-child { flex-wrap: wrap; min-width: 0; }
+.cabecalho-entradas [role=button][aria-expanded] > div:last-child { flex-shrink: 0; }
+.cabecalho-entradas [role=button][aria-expanded] span { white-space: normal; max-width: none; }

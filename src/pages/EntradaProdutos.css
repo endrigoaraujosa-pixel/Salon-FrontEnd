@@ -1,0 +1,109 @@
+/* Permite que o rodapé acompanhe a rolagem da página em tablets. */
+main:has(.entrada-page) { overflow-x: clip; }
+
+@media (max-width: 1199px) {
+  .entrada-page > header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .entrada-atalhos {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .entrada-atalhos button {
+    flex: 1 1 8rem;
+    min-height: 44px;
+    height: auto;
+    padding: 6px;
+    white-space: normal;
+    font-size: 12px;
+  }
+}
+
+/* A mesma linha mantém os controles e o estado ao girar o aparelho. */
+@media (max-width: 1023px) {
+  .entrada-page fieldset :is(input:not([type=checkbox]), textarea, button[role=combobox]) {
+    min-height: 44px;
+    min-width: 0;
+    max-width: 100%;
+    scroll-margin-block: 90px 110px;
+  }
+  .entrada-page fieldset :is(input:not([type=checkbox]), textarea),
+  .entrada-busca input {
+    font-size: 16px;
+  }
+  .entrada-busca button {
+    min-height: 44px;
+  }
+  .entrada-page button[role=combobox] {
+    white-space: normal;
+    height: auto;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .entrada-page button[role=combobox] > span {
+    display: block;
+  }
+  .entrada-itens, .entrada-itens tbody {
+    display: block;
+  }
+  .entrada-itens thead { display: none; }
+  .entrada-itens tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 14px;
+    align-items: center;
+  }
+  .entrada-itens td {
+    text-align: left;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+  .entrada-itens td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+  .entrada-itens td:last-child:not(:first-child) {
+    justify-self: end;
+    display: flex;
+    gap: 6px;
+  }
+  .entrada-itens input { width: 100%; }
+  .entrada-itens button {
+    width: 44px;
+    height: 44px;
+    background: hsl(var(--muted));
+  }
+  .entrada-itens td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font: 500 12px/1.6 system-ui, sans-serif;
+    opacity: .75;
+  }
+}
+@media (max-width: 767px) {
+  .entrada-page {
+    padding: 12px 12px calc(110px + env(safe-area-inset-bottom));
+  }
+  .entrada-page > header { margin-bottom: 12px; gap: 10px; }
+  .entrada-page h1 { font-size: 1.5rem; }
+  .entrada-page .entrada-painel { padding: 14px; }
+  .entrada-page fieldset :is(section, div) { min-width: 0; }
+  .entrada-page fieldset input[type=date] { width: 100%; }
+  .entrada-page .entrada-rodape {
+    position: fixed;
+    inset: auto 0 0;
+    border-radius: 0;
+    gap: 8px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    box-shadow: 0 -4px 18px rgb(0 0 0 / .06);
+  }
+  .entrada-rodape strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .entrada-rodape button { height: 46px; padding-inline: 12px; }
+}
+
+@media (max-width: 767px) and (max-height: 480px) {
+  .entrada-page:focus-within .entrada-rodape { position: static; }
+}
