@@ -1,3 +1,4 @@
+import { getAgendaTodayDate } from "../lib/date.js";
 import "./EntradaProdutos.css";
 import { canViewReport } from "../lib/reportAccess";
 import { useAuth } from "../auth";
@@ -21,7 +22,6 @@ import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
 
 const fmtBRL = (n) => (n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const getTodayDateString = () => new Date().toLocaleDateString('en-CA');
 
 function valoresItem(quantidade, custo) {
   const q = Number(quantidade);
@@ -83,7 +83,7 @@ export default function EntradaProdutos() {
 
   // Entrada Form States
   const [fornecedorId, setFornecedorId] = useState("");
-  const [dataEntrada, setDataEntrada] = useState(getTodayDateString());
+  const [dataEmissao, setDataEmissao] = useState("");
   const [numeroNota, setNumeroNota] = useState("");
   const [serieNota, setSerieNota] = useState("");
   const [observacoes, setObservacoes] = useState("");
@@ -92,7 +92,7 @@ export default function EntradaProdutos() {
   const [naturezaOperacao, setNaturezaOperacao] = useState("compra_prazo");
   const [gerarFinanceiro, setGerarFinanceiro] = useState(true);
   const [qtdParcelas, setQtdParcelas] = useState("1");
-  const [vencimentoPrimeiraParcela, setVencimentoPrimeiraParcela] = useState(getTodayDateString());
+  const [vencimentoPrimeiraParcela, setVencimentoPrimeiraParcela] = useState(getAgendaTodayDate());
   const [categoriaDespesa, setCategoriaDespesa] = useState("Suprimentos");
 
   // Items List
@@ -213,14 +213,14 @@ export default function EntradaProdutos() {
     setEdicao(null);
     setConfirmarLimpeza(false);
     setFornecedorId("");
-    setDataEntrada(getTodayDateString());
+    setDataEmissao("");
     setNumeroNota("");
     setSerieNota("");
     setObservacoes("");
     setNaturezaOperacao("compra_prazo");
     setGerarFinanceiro(true);
     setQtdParcelas("1");
-    setVencimentoPrimeiraParcela(getTodayDateString());
+    setVencimentoPrimeiraParcela(getAgendaTodayDate());
     setCategoriaDespesa("Suprimentos");
     setItens([]);
     setSelectedProdutoId("");
@@ -247,8 +247,8 @@ export default function EntradaProdutos() {
       toast.error("Por favor, preencha a Série da Nota Fiscal.");
       return;
     }
-    if (!dataEntrada) {
-      toast.error("Informe a data da entrada.");
+    if (!dataEmissao) {
+      toast.error("Informe a data de emissão da nota fiscal.");
       return;
     }
     if (itens.length === 0) {
@@ -266,7 +266,7 @@ export default function EntradaProdutos() {
       const payload = {
         fornecedor_id: fornecedor.id,
         fornecedor_nome: fornecedor.nome_razosocial.trim(),
-        data_entrada: dataEntrada,
+        data_emissao: dataEmissao,
         numero_nota: numeroNota.trim(),
         serie_nota: serieNota.trim(),
         observacoes: observacoes,
@@ -274,7 +274,7 @@ export default function EntradaProdutos() {
         gerar_financeiro: gerarFinanceiro,
         condicao_pagamento: naturezaOperacao === "compra_prazo" ? "aprazo" : "avista",
         qtd_parcelas: naturezaOperacao === "compra_prazo" && gerarFinanceiro ? Number(qtdParcelas) : 1,
-        vencimento_primeira_parcela: vencimentoPrimeiraParcela || dataEntrada,
+        vencimento_primeira_parcela: vencimentoPrimeiraParcela || undefined,
         categoria_despesa: categoriaDespesa || "Suprimentos",
         itens: itens.map(item => ({
           produto_id: item.produto_id,
@@ -392,15 +392,22 @@ export default function EntradaProdutos() {
             </div>
 
             <div>
-              <Label className="text-xs font-semibold text-zinc-650 dark:text-zinc-400">Data da Entrada *</Label>
+              <Label className="text-xs font-semibold text-zinc-650 dark:text-zinc-400" htmlFor="data-emissao">Data de emissão da NF *</Label>
               <div className="relative mt-1">
                 <Input
                   type="date"
-                  value={dataEntrada}
-                  onChange={(e) => setDataEntrada(e.target.value)}
+                  id="data-emissao"
+                  required
+                  value={dataEmissao}
+                  onChange={(e) => setDataEmissao(e.target.value)}
                   className="w-full"
                 />
               </div>
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">Data de entrada</p>
+              <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">Registrada automaticamente ao confirmar a entrada.</p>
             </div>
 
             <div className="grid grid-cols-2 gap-4">

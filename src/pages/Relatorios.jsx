@@ -219,6 +219,7 @@ function NotasEntrada({ notas, todas, parcial }) {
               </strong>
             </div>
             <div className="mt-1 flex flex-wrap gap-x-4 text-xs text-zinc-600 dark:text-zinc-300">
+              <span>Emissão da NF {nota.data_emissao ? formatAgendaDate(nota.data_emissao) : "não informada"}</span>
               <span>Entrada {nota.data_entrada ? formatAgendaDate(nota.data_entrada) : "—"}</span>
               <span>Registro {nota.criado_em ? formatAgendaDateTime(nota.criado_em) : "—"}</span>
               <span>Responsável · {nota.usuario_nome || "Sistema"}</span>
@@ -2206,8 +2207,8 @@ export default function Relatorios() {
     else if (tabName === "estoque_entradas") {
       dataList = estoqueReportData.entradas || [];
       exportTitle = "Entradas de Produtos";
-      exportHeaders = ["Data Entrada", "Data Registro", "NF", "Série", "Fornecedor", "CPF/CNPJ", "Responsável", "Qtd Itens", "Valor Total (R$)", "Observações"];
-      exportKeys = ["data_entrada", "criado_em", "numero_nota", "serie_nota", "fornecedor_nome", "fornecedor_cpf_cnpj", "usuario_nome", "itens_count", "valor_total", "observacoes"];
+      exportHeaders = ["Data de emissão da NF", "Data de entrada", "Data Registro", "NF", "Série", "Fornecedor", "CPF/CNPJ", "Responsável", "Qtd Itens", "Valor Total (R$)", "Observações"];
+      exportKeys = ["data_emissao", "data_entrada", "criado_em", "numero_nota", "serie_nota", "fornecedor_nome", "fornecedor_cpf_cnpj", "usuario_nome", "itens_count", "valor_total", "observacoes"];
     }
     else if (tabName === "estoque_variacao_preco") {
       dataList = estoqueReportData.registros || [];
@@ -2417,6 +2418,7 @@ export default function Relatorios() {
               <select aria-label="Ordenar notas por" className="rounded-lg border bg-white dark:bg-zinc-900 text-xs h-9 px-2"
                 value={sortEstoqueField || "data_entrada"} onChange={e => handleSort(e.target.value)}>
                 <option value="data_entrada">Data de entrada</option>
+                <option value="data_emissao">Emissão da NF</option>
                 <option value="numero_nota">Número da NF</option>
                 <option value="fornecedor_nome">Fornecedor</option>
                 <option value="usuario_nome">Responsável</option>
@@ -7409,7 +7411,7 @@ const renderHelpContent = (reportId, comparativo) => {
           <HelpSection title="Campos Exibidos">
             <p>Informe o número exato da NF, incluindo zeros à esquerda. Combine com período e fornecedor para distinguir notas com o mesmo número. A busca nos resultados mantém as notas completas.</p>
             <p><strong>Quem Realizou (Responsável):</strong> Nome do usuário autenticado no sistema no momento em que a entrada foi registrada.</p>
-            <p><strong>Data da Entrada / Registro:</strong> O período considera a data da entrada. O registro indica quando o lançamento foi feito no sistema.</p>
+            <p><strong>Emissão e entrada:</strong> A emissão é a data impressa na nota. O período considera a entrada, registrada automaticamente ao confirmar. Notas antigas preservam a data de entrada original e podem não ter emissão informada.</p>
             <p><strong>Nota Fiscal / Série / Fornecedor:</strong> Identificação completa do documento fiscal e fornecedor emissor.</p>
             <p><strong>Itens Registrados:</strong> Lista detalhada com produto, quantidade recebida, custo unitário e subtotal.</p>
           </HelpSection>
