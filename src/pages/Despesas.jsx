@@ -113,7 +113,7 @@ export default function Despesas() {
   };
 
   const loadFornecedores = () => {
-    http.get("/fornecedores")
+    http.get("/fornecedores/opcoes")
       .then((r) => setFornecedoresList(r.data))
       .catch(() => setFornecedoresList([]));
   };
@@ -163,6 +163,10 @@ export default function Despesas() {
   const save = async () => {
     if (!form.descricao.trim()) {
       toast.error("Descrição obrigatória");
+      return;
+    }
+    if (!form.fornecedor?.trim()) {
+      toast.error("Selecione um fornecedor.");
       return;
     }
     
@@ -995,23 +999,23 @@ export default function Despesas() {
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label className="text-xs font-semibold text-zinc-550 dark:text-zinc-400">Fornecedor</Label>
+                <Label className="text-xs font-semibold text-zinc-550 dark:text-zinc-400">Fornecedor *</Label>
                 <Select
-                  value={form.fornecedor || "sem_fornecedor"}
-                  onValueChange={(val) => setForm({ ...form, fornecedor: val === "sem_fornecedor" ? "" : val })}
+                  required
+                  value={form.fornecedor || ""}
+                  onValueChange={(fornecedor) => setForm(current => ({ ...current, fornecedor }))}
                   disabled={editingId && (form.status === "Pago" || form.pago)}
                 >
                   <SelectTrigger className="mt-1 bg-zinc-50 dark:bg-zinc-950 border-zinc-250 dark:border-zinc-800 rounded-lg text-xs h-10 w-full text-left">
                     <SelectValue placeholder="Selecione o fornecedor..." />
                   </SelectTrigger>
                   <SelectContent className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-150 rounded-xl max-h-56">
-                    <SelectItem value="sem_fornecedor" className="text-zinc-400 dark:text-zinc-500">Sem Fornecedor</SelectItem>
                     {fornecedoresList.map((f) => (
                       <SelectItem key={f.id} value={f.nome_razosocial}>
                         {f.nome_razosocial}
                       </SelectItem>
                     ))}
-                    {form.fornecedor && form.fornecedor !== "sem_fornecedor" && !fornecedoresList.some(f => f.nome_razosocial === form.fornecedor) && (
+                    {form.fornecedor && !fornecedoresList.some(f => f.nome_razosocial === form.fornecedor) && (
                       <SelectItem value={form.fornecedor}>
                         {form.fornecedor} (Histórico/Não Cadastrado)
                       </SelectItem>

@@ -30,7 +30,6 @@ export default function EntradaProdutos() {
 
   // Entrada Form States
   const [fornecedorId, setFornecedorId] = useState("");
-  const [fornecedorNome, setFornecedorNome] = useState("");
   const [dataEntrada, setDataEntrada] = useState(getTodayDateString());
   const [numeroNota, setNumeroNota] = useState("");
   const [serieNota, setSerieNota] = useState("");
@@ -60,22 +59,12 @@ export default function EntradaProdutos() {
     try {
       const [prodRes, fornRes] = await Promise.all([
         http.get("/produtos"),
-        http.get("/fornecedores")
+        http.get("/fornecedores/opcoes")
       ]);
       setProdutos(prodRes.data.filter(p => p.deletado !== "S"));
-      setFornecedores(fornRes.data.filter(f => f.deletado !== "S"));
+      setFornecedores(fornRes.data);
     } catch (error) {
       toast.error("Erro ao carregar dados de produtos e fornecedores.");
-    }
-  };
-
-  const handleFornecedorChange = (value) => {
-    setFornecedorId(value);
-    if (value === "manual") {
-      setFornecedorNome("");
-    } else {
-      const f = fornecedores.find(x => x.id === value);
-      setFornecedorNome(f ? f.nome_razosocial : "");
     }
   };
 
@@ -144,7 +133,6 @@ export default function EntradaProdutos() {
 
   const resetAll = () => {
     setFornecedorId("");
-    setFornecedorNome("");
     setDataEntrada(getTodayDateString());
     setNumeroNota("");
     setSerieNota("");
@@ -162,8 +150,9 @@ export default function EntradaProdutos() {
   };
 
   const handleSaveEntrada = async () => {
-    if (!fornecedorNome.trim()) {
-      toast.error("Por favor, preencha ou selecione o fornecedor.");
+    const fornecedor = fornecedores.find(f => f.id === fornecedorId);
+    if (!fornecedor) {
+      toast.error("Selecione um fornecedor cadastrado.");
       return;
     }
     if (!numeroNota.trim()) {
@@ -186,8 +175,8 @@ export default function EntradaProdutos() {
     setLoading(true);
     try {
       const payload = {
-        fornecedor_id: fornecedorId === "manual" ? null : fornecedorId,
-        fornecedor_nome: fornecedorNome.trim(),
+        fornecedor_id: fornecedor.id,
+        fornecedor_nome: fornecedor.nome_razosocial.trim(),
         data_entrada: dataEntrada,
         numero_nota: numeroNota.trim(),
         serie_nota: serieNota.trim(),
@@ -226,13 +215,10 @@ export default function EntradaProdutos() {
     }
   };
 
-  const fornecedorOptions = [
-    { value: "manual", label: "-- Inserir Nome Manualmente --" },
-    ...fornecedores.map((f) => ({
-      value: f.id,
-      label: f.nome_razosocial
-    }))
-  ];
+  const fornecedorOptions = fornecedores.map((f) => ({
+    value: f.id,
+    label: f.nome_razosocial
+  }));
 
   const produtoOptions = produtos.map((p) => {
     const qtyPerUnit = Number(p.quantidade_por_unidade || 0);
@@ -292,25 +278,13 @@ export default function EntradaProdutos() {
                 <SearchableSelect
                   options={fornecedorOptions}
                   value={fornecedorId}
-                  onValueChange={handleFornecedorChange}
+                  onValueChange={setFornecedorId}
                   placeholder="Selecione o Fornecedor..."
                   searchPlaceholder="Buscar fornecedor..."
                   emptyText="Nenhum fornecedor encontrado."
                 />
               </div>
             </div>
-
-            {fornecedorId === "manual" && (
-              <div className="animate-in slide-in-from-top-1 duration-200">
-                <Label className="text-xs font-semibold text-zinc-650 dark:text-zinc-400">Nome do Fornecedor Manual *</Label>
-                <Input 
-                  value={fornecedorNome} 
-                  onChange={(e) => setFornecedorNome(e.target.value)} 
-                  placeholder="Nome Fantasia / Razão Social" 
-                  className="mt-1" 
-                />
-              </div>
-            )}
 
             <div>
               <Label className="text-xs font-semibold text-zinc-650 dark:text-zinc-400">Natureza da Operação / Tipo *</Label>

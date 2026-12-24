@@ -27,6 +27,7 @@ export default function Produtos() {
   const isAdmin = user?.role === "admin";
   const canCreate = isAdmin || user?.perfil?.permissoes?.["produtos.criar"] === true;
   const canEdit = isAdmin || user?.perfil?.permissoes?.["produtos.editar"] === true;
+  const [fornecedores, setFornecedores] = useState([]);
   const canDelete = isAdmin || user?.perfil?.permissoes?.["produtos.excluir"] === true;
 
   const [list, setList] = useState([]);
@@ -406,6 +407,16 @@ export default function Produtos() {
   };
   useEffect(() => { load(); }, []);
 
+  useEffect(() => {
+    if (!open) return;
+    http.get("/fornecedores/opcoes")
+      .then(({ data }) => setFornecedores([...new Set(data.map(f => f.nome_razosocial))]))
+      .catch(() => {
+        setFornecedores([]);
+        toast.error("Não foi possível carregar os fornecedores.");
+      });
+  }, [open]);
+
   const save = async () => {
     try {
       if (!form.nome || !form.nome.trim()) {
@@ -414,6 +425,10 @@ export default function Produtos() {
       }
       if (!form.categoria_id) {
         toast.error("A categoria é obrigatória. Selecione uma categoria cadastrada.");
+        return;
+      }
+      if (!form.fornecedor?.trim()) {
+        toast.error("Selecione um fornecedor.");
         return;
       }
       if (form.uso_exclusivo_servicos && form.ocultar_insumos) {
@@ -596,8 +611,24 @@ export default function Produtos() {
                 </div>
 
                 <div>
-                  <Label className="text-sm font-semibold text-zinc-750 dark:text-zinc-300 block mb-1.5">Fornecedor / Fabricante</Label>
-                  <Input value={form.fornecedor} onChange={(e) => setForm({ ...form, fornecedor: e.target.value })} placeholder="Ex: L'Oréal Professional" />
+                  <Label className="text-sm font-semibold text-zinc-750 dark:text-zinc-300 block mb-1.5">Fornecedor / Fabricante *</Label>
+                  <Select
+                    required
+                    value={form.fornecedor || ""}
+                    onValueChange={(fornecedor) => setForm(current => ({ ...current, fornecedor }))}
+                  >
+                    <SelectTrigger aria-label="Fornecedor / Fabricante">
+                      <SelectValue placeholder="Selecione o fornecedor..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {fornecedores.map(nome => (
+                        <SelectItem key={nome} value={nome}>{nome}</SelectItem>
+                      ))}
+                      {form.fornecedor && !fornecedores.includes(form.fornecedor) && (
+                        <SelectItem value={form.fornecedor}>{form.fornecedor} (histórico)</SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
             </div>
