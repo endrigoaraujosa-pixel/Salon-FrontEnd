@@ -17,6 +17,9 @@ import AuditModal from "../components/AuditModal";
 import SearchableSelect from "../components/SearchableSelect";
 import { useAuth } from "../auth";
 
+const normalizeDocument = (value) => value.replace(/[\s./-]/g, "").toUpperCase();
+const historicalSupplier = "historical";
+
 const blank = { nome: "", categoria: "", categoria_id: "", unidade_medida: "un", quantidade_estoque: 0, estoque_minimo: 5, custo_unitario: 0, preco_venda: 0, fornecedor: "", ativo: true, comissao: 0, quantidade_por_unidade: 0, unidade_medida_insumo: "un", uso_exclusivo_servicos: false, ocultar_insumos: false };
 const fmtBRL = (n) => (n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -408,8 +411,8 @@ export default function Produtos() {
 
   useEffect(() => {
     if (!open) return;
-    http.get("/fornecedores/opcoes")
-      .then(({ data }) => setFornecedores([...new Set(data.map(f => f.nome_razosocial))]))
+    http.get("/fornecedores/opcoes/produtos")
+      .then(({ data }) => setFornecedores(data))
       .catch(() => {
         setFornecedores([]);
         toast.error("Não foi possível carregar os fornecedores.");
@@ -520,9 +523,21 @@ export default function Produtos() {
 
   if (!pageInitialized || pageError) return <div className="p-6"><PageLoadState loading={pageLoading} error={pageError} onRetry={() => load()} /></div>;
 
-  const fornecedorOptions = fornecedores.map(nome => ({ value: nome, label: nome }));
-  if (form.fornecedor && !fornecedores.includes(form.fornecedor)) {
-    fornecedorOptions.push({ value: form.fornecedor, label: `${form.fornecedor} (histórico)` });
+  const matchingSuppliers = fornecedores.filter(fornecedor => fornecedor.nome_razosocial === form.fornecedor);
+  const selectedSupplier = form.fornecedor_id || (matchingSuppliers.length === 1 ? matchingSuppliers[0].id : historicalSupplier);
+  const fornecedorOptions = fornecedores.map(({ id, nome_razosocial, cpf_cnpj }) => ({
+    value: id,
+    label: cpf_cnpj?.trim() ? `${nome_razosocial} · ${cpf_cnpj.trim()}` : nome_razosocial,
+    name: nome_razosocial,
+    document: normalizeDocument(cpf_cnpj || "")
+  }));
+  if (form.fornecedor && !fornecedorOptions.some(option => option.value === selectedSupplier)) {
+    fornecedorOptions.push({
+      value: selectedSupplier,
+      label: `${form.fornecedor} (histórico)`,
+      name: form.fornecedor,
+      document: ""
+    });
   }
 
   return (
@@ -618,11 +633,27 @@ export default function Produtos() {
                   <Label className="text-sm font-semibold text-zinc-750 dark:text-zinc-300 block mb-1.5">Fornecedor / Fabricante *</Label>
                   <SearchableSelect
                     options={fornecedorOptions}
-                    value={form.fornecedor || ""}
-                    onValueChange={(fornecedor) => setForm(current => ({ ...current, fornecedor }))}
+                    value={form.fornecedor ? selectedSupplier : ""}
+                    onValueChange={(id) => {
+                      const fornecedor = fornecedores.find(item => item.id === id);
+                      if (!fornecedor) return;
+                      setForm(current => ({
+                        ...current,
+                        fornecedor: fornecedor.nome_razosocial,
+                        fornecedor_id: fornecedor.id
+                      }));
+                    }}
+                    filterOption={(option, query) => {
+                      const term = query.trim();
+                      const document = normalizeDocument(term);
+                      return normalizeText(option.name).includes(normalizeText(term))
+                        || (document !== "" && option.document.includes(document));
+                    }}
                     placeholder="Selecione o fornecedor *"
-                    searchPlaceholder="Pesquisar fornecedor..."
+                    searchPlaceholder="Pesquisar por nome ou CPF/CNPJ..."
                     emptyText="Nenhum fornecedor encontrado."
+                    wrapSelectedLabel
+                    wrapOptionLabels
                   />
                 </div>
               </div>
