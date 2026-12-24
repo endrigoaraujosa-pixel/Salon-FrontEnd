@@ -5,6 +5,7 @@ import { PageHeader } from "../components/Page";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Label } from "../components/ui/label";
+import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
 import {
   ArrowLeft, Send, Clock, Users, CheckCircle2, AlertCircle,
@@ -191,6 +192,10 @@ export default function WhatsappMassMessage() {
   const [filtroCliente, setFiltroCliente] = useState("");
   const [selectedIds, setSelectedIds] = useState([]);
   const [clientPage, setClientPage] = useState(1);
+  const [filtrarPeriodo, setFiltrarPeriodo] = useState(false);
+  const [dataInicial, setDataInicial] = useState("");
+  const [dataFinal, setDataFinal] = useState("");
+  const periodoValido = Boolean(dataInicial && dataFinal && dataInicial <= dataFinal);
   const CLIENTS_PER_PAGE = 100;
 
   // Campanhas
@@ -210,19 +215,38 @@ export default function WhatsappMassMessage() {
   const [salvandoIntervalo, setSalvandoIntervalo] = useState(false);
 
   // ── Carregar clientes ──────────────────────────────────────────────────────
-  const loadClientes = useCallback(async () => {
-    setLoadingClientes(true);
-    try {
-      const res = await http.get("/clientes", { params: { resumo: "contato" } });
+  useEffect(() => {
+    if (filtrarPeriodo && !periodoValido) return;
+
+    const controller = new AbortController();
+    const requisicao = filtrarPeriodo
+      ? http.get("/whatsapp/campanhas/destinatarios-periodo", {
+        params: { data_inicial: dataInicial, data_final: dataFinal },
+        signal: controller.signal
+      })
+      : http.get("/clientes", { params: { resumo: "contato" }, signal: controller.signal });
+
+    requisicao.then(res => {
+      if (controller.signal.aborted) return;
       const lista = (res.data?.data || res.data || []).filter(c => c.telefone && c.telefone.trim() !== "");
       setClientes(lista);
       setSelectedIds(lista.map(c => c.id));
-    } catch {
-      toast.error("Erro ao carregar clientes");
-    } finally {
-      setLoadingClientes(false);
-    }
-  }, []);
+    }).catch(error => {
+      if (!controller.signal.aborted) toast.error(error.response?.data?.detail || "Erro ao carregar clientes");
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoadingClientes(false);
+    });
+
+    return () => controller.abort();
+  }, [filtrarPeriodo, dataInicial, dataFinal, periodoValido]);
+
+  const limparDestinatarios = (carregar) => {
+    setClientes([]);
+    setSelectedIds([]);
+    setClientPage(1);
+    setLoadingClientes(carregar);
+    setConfirmando(false);
+  };
 
   // ── Carregar campanhas ─────────────────────────────────────────────────────
   const loadCampanhas = useCallback(async () => {
@@ -265,10 +289,9 @@ export default function WhatsappMassMessage() {
   }, []);
 
   useEffect(() => {
-    loadClientes();
     loadCampanhas();
     loadConfig();
-  }, [loadClientes, loadCampanhas, loadConfig]);
+  }, [loadCampanhas, loadConfig]);
 
   // ── Mídia ────────────────────────────────────────────────────────────────
   const handleMediaUpload = (e) => {
@@ -370,11 +393,14 @@ export default function WhatsappMassMessage() {
         midia_base64: midiaBase64,
         midia_nome: midiaFile?.name,
         midia_tipo: midiaFile?.type,
-        cliente_ids: selectedIds
+        cliente_ids: selectedIds,
+        ...(filtrarPeriodo && {
+          periodo_atendimento: { data_inicial: dataInicial, data_final: dataFinal }
+        })
       };
-      await http.post("/whatsapp/campanhas", payload);
+      const { data: campanha } = await http.post("/whatsapp/campanhas", payload);
       if (modoEnvio === "agora") {
-        toast.success(`Envio iniciado para ${selectedIds.length} cliente(s)! Acompanhe o progresso no histórico.`);
+        toast.success(`Envio iniciado para ${campanha.total_clientes} cliente(s)! Acompanhe o progresso no histórico.`);
       } else {
         toast.success(`Campanha agendada com sucesso para ${formatDateTimeBR(dataAgendamento)}!`);
       }
@@ -755,7 +781,7 @@ export default function WhatsappMassMessage() {
           <div className="flex justify-end gap-3">
             <Button
               onClick={handleSubmit}
-              disabled={sending || !mensagem.trim() || selectedIds.length === 0}
+              disabled={sending || loadingClientes || !mensagem.trim() || selectedIds.length === 0}
               className="bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white font-bold h-11 px-7 rounded-xl shadow-sm flex items-center gap-2 text-sm disabled:opacity-50"
             >
               {sending ? (
@@ -783,6 +809,54 @@ export default function WhatsappMassMessage() {
                 {selectedIds.length} / {clientes.length}
               </span>
             </div>
+
+            <fieldset disabled={sending} className="mb-3 space-y-2">
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={filtrarPeriodo}
+                  onChange={e => {
+                    const marcado = e.target.checked;
+                    limparDestinatarios(!marcado || periodoValido);
+                    setFiltrarPeriodo(marcado);
+                  }}
+                  className="accent-emerald-600"
+                />
+                Clientes atendidas no período
+              </label>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="atendimento-data-inicial" className="text-xs">Data inicial</Label>
+                  <Input
+                    id="atendimento-data-inicial"
+                    type="date"
+                    disabled={!filtrarPeriodo}
+                    value={dataInicial}
+                    max={dataFinal || undefined}
+                    onChange={e => {
+                      const data = e.target.value;
+                      limparDestinatarios(Boolean(data && dataFinal && data <= dataFinal));
+                      setDataInicial(data);
+                    }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="atendimento-data-final" className="text-xs">Data final</Label>
+                  <Input
+                    id="atendimento-data-final"
+                    type="date"
+                    disabled={!filtrarPeriodo}
+                    value={dataFinal}
+                    min={dataInicial || undefined}
+                    onChange={e => {
+                      const data = e.target.value;
+                      limparDestinatarios(Boolean(data && dataInicial && dataInicial <= data));
+                      setDataFinal(data);
+                    }}
+                  />
+                </div>
+              </div>
+            </fieldset>
 
             <div className="mb-2">
               <input
@@ -820,7 +894,9 @@ export default function WhatsappMassMessage() {
             ) : clientes.length === 0 ? (
               <div className="py-6 text-center text-xs text-zinc-400 flex flex-col items-center gap-2">
                 <AlertCircle className="w-6 h-6" />
-                <span>Nenhum cliente com telefone</span>
+                <span>{filtrarPeriodo
+                  ? (periodoValido ? "Nenhuma cliente elegível no período" : "Informe um período válido")
+                  : "Nenhum cliente com telefone"}</span>
               </div>
             ) : (
               <>
