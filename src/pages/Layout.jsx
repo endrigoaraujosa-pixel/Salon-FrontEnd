@@ -1,6 +1,6 @@
 import { hasReports } from "../lib/reportAccess";
 import React from "react";
-import { NavLink, useNavigate, Outlet } from "react-router-dom";
+import { NavLink, useLocation, useNavigate, Outlet } from "react-router-dom";
 import { useAuth } from "../auth";
 import { 
   LayoutDashboard, Calendar, Users, Scissors, Package, UserCog, 
@@ -39,6 +39,7 @@ const nav = [
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { theme } = useTheme();
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [nomeFantasia, setNomeFantasia] = React.useState("Salon Studio");
@@ -137,6 +138,9 @@ export default function Layout() {
       <NavLink
         key={n.to}
         to={n.to}
+        state={n.to === "/whatsapp/mensagem-massa"
+          ? { abertaPeloMenu: location.pathname !== n.to || location.state?.abertaPeloMenu === true }
+          : undefined}
         end={n.end}
         onClick={() => {
           if (isMobile) setMenuOpen(false);

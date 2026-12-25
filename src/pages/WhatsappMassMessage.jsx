@@ -1,37 +1,40 @@
-import React, { useEffect, useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useState, useCallback, useRef } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import http from "../api";
-import { PageHeader } from "../components/Page";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Label } from "../components/ui/label";
 import { Input } from "../components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../components/ui/alert-dialog";
 import { Textarea } from "../components/ui/textarea";
 import {
   ArrowLeft, Send, Clock, Users, CheckCircle2, AlertCircle,
-  XCircle, Calendar, MessageSquare, ChevronLeft, ChevronRight, Loader2,
-  RefreshCw, Eye, X, Radio, BanIcon, Megaphone, Info, Image, Timer, Zap, Shield
+  XCircle, Calendar, MessageSquare, Pause, Play, Pencil, ChevronLeft, ChevronRight, Loader2,
+  RefreshCw, Eye, X, Radio, BanIcon, Megaphone, Info, Image, Timer, Zap, Shield, Plus, ListFilter
 } from "lucide-react";
 import { toast } from "sonner";
 
 // ─── Formatação de data/hora ────────────────────────────────────────────────────
 
-function formatDateTimeBR(isoStr) {
-  if (!isoStr) return "—";
+function formatDateTimeBR(isoStr, forInput = false) {
+  if (!isoStr) return forInput ? "" : "—";
   try {
     const d = new Date(isoStr);
-    return d.toLocaleString("pt-BR", {
+    const formatter = new Intl.DateTimeFormat("pt-BR", {
       timeZone: "America/Recife",
       day: "2-digit", month: "2-digit", year: "numeric",
-      hour: "2-digit", minute: "2-digit"
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23"
     });
+    if (!forInput) return formatter.format(d);
+    const partes = Object.fromEntries(formatter.formatToParts(d).map(({ type, value }) => [type, value]));
+    return partes.year + "-" + partes.month + "-" + partes.day + "T" + partes.hour + ":" + partes.minute;
   } catch { return "—"; }
 }
 
-function toLocalInputValue(date = new Date()) {
-  // Retorna "YYYY-MM-DDTHH:mm" no fuso local para preencher o input datetime-local
-  const pad = n => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+function formatarHorarioAgendado(valor) {
+  const [data, hora] = valor.split("T");
+  return data.split("-").reverse().join("/") + ", " + hora;
 }
 
 // ─── Badge de status ──────────────────────────────────────────────────────────
@@ -39,13 +42,14 @@ function toLocalInputValue(date = new Date()) {
 function StatusBadge({ status }) {
   const map = {
     agendada:  { label: "Agendada",  color: "bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300", icon: <Clock className="w-3 h-3" /> },
-    enviando:  { label: "Enviando",  color: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300", icon: <Loader2 className="w-3 h-3 animate-spin" /> },
-    enviada:   { label: "Enviada",   color: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300", icon: <CheckCircle2 className="w-3 h-3" /> },
-    parcial:   { label: "Parcial",   color: "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300", icon: <AlertCircle className="w-3 h-3" /> },
+    enviando:  { label: "Em andamento",  color: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300", icon: <Loader2 className="w-3 h-3 animate-spin" /> },
+    enviada:   { label: "Concluída",   color: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300", icon: <CheckCircle2 className="w-3 h-3" /> },
+    parcial:   { label: "Concluída com falhas",   color: "bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300", icon: <AlertCircle className="w-3 h-3" /> },
     cancelada: { label: "Cancelada", color: "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400", icon: <BanIcon className="w-3 h-3" /> },
+    pausada:   { label: "Pausada", color: "bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300", icon: <Pause className="w-3 h-3" /> },
     falhou:    { label: "Falhou",    color: "bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300", icon: <XCircle className="w-3 h-3" /> },
   };
-  const s = map[status] || map.agendada;
+  const s = map[status] || { label: status, color: "" };
   return (
     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${s.color}`}>
       {s.icon} {s.label}
@@ -55,122 +59,388 @@ function StatusBadge({ status }) {
 
 // ─── Modal de detalhes de campanha ──────────────────────────────────────────────
 
+const STATUS_ENVIO = {
+  pendente: { label: "Pendente", icon: Clock, className: "bg-amber-50 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200" },
+  processando: { label: "Em processamento", icon: Loader2, className: "bg-blue-50 text-blue-800 dark:bg-blue-950/60 dark:text-blue-200" },
+  enviado: { label: "Enviado", icon: CheckCircle2, className: "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200" },
+  falhou: { label: "Falhou", icon: XCircle, className: "bg-red-50 text-red-800 dark:bg-red-950/60 dark:text-red-200" },
+  cancelado: { label: "Cancelado", icon: BanIcon, className: "bg-muted text-muted-foreground" }
+};
+
+function statusEnvio(envio, campanha) {
+  return campanha.status === "cancelada" && envio.status === "pendente" ? "cancelado" : envio.status;
+}
+
 function CampanhaDetalheModal({ campanha, onClose }) {
   const [detalhe, setDetalhe] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [erro, setErro] = useState(false);
+  const [atualizacao, setAtualizacao] = useState(0);
+  const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState("");
+  const [limite, setLimite] = useState(30);
 
   useEffect(() => {
-    if (!campanha) return;
+    const controller = new AbortController();
     setLoading(true);
-    http.get(`/whatsapp/campanhas/${campanha.id}`)
-      .then(r => setDetalhe(r.data))
-      .catch(() => toast.error("Erro ao carregar detalhes"))
-      .finally(() => setLoading(false));
-  }, [campanha]);
+    setErro(false);
+    http.get("/whatsapp/campanhas/" + campanha.id, { signal: controller.signal })
+      .then(res => { if (!controller.signal.aborted) setDetalhe(res.data); })
+      .catch(() => { if (!controller.signal.aborted) setErro(true); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [campanha.id, atualizacao]);
 
-  if (!campanha) return null;
+  const atual = detalhe?.campanha || campanha;
+  const total = atual.total_clientes ?? 0;
+  const enviados = atual.enviados ?? 0;
+  const falhas = atual.falhas ?? 0;
+  const processados = enviados + falhas;
+  const termo = busca.trim().toLocaleLowerCase("pt-BR");
+  const digitos = termo.replace(/\D/g, "");
+  const buscarTelefone = digitos && !/[^\d()+\s-]/.test(termo);
+  const envios = (detalhe?.envios || []).filter(envio =>
+    (!filtro || statusEnvio(envio, atual) === filtro) &&
+    (!termo || (envio.cliente_nome || "").toLocaleLowerCase("pt-BR").includes(termo) ||
+      (buscarTelefone && envio.telefone.replace(/\D/g, "").includes(digitos)))
+  );
+  const estatisticas = [
+    { label: "Destinatários", valor: total, icon: Users, estilo: "text-zinc-700 dark:text-zinc-300" },
+    { label: "Enviados", valor: enviados, icon: CheckCircle2, estilo: "text-emerald-700 dark:text-emerald-300" },
+    { label: "Falhas", valor: falhas, icon: XCircle, estilo: "text-red-700 dark:text-red-300" }
+  ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative bg-white dark:bg-zinc-900 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col border border-zinc-200 dark:border-zinc-800">
-        {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
-          <div>
-            <h3 className="font-bold text-zinc-900 dark:text-zinc-100 text-base">{detalhe?.campanha?.titulo || campanha.titulo}</h3>
-            <p className="text-xs text-zinc-500 mt-0.5">
-              Criada em {formatDateTimeBR(campanha.criado_em)} por {campanha.criado_por || "—"}
-            </p>
+    <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+      <DialogContent className="flex h-[94dvh] max-h-[94dvh] w-[calc(100%-1rem)] max-w-6xl flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:h-[min(48rem,92dvh)] sm:w-[calc(100%-3rem)]">
+        <DialogHeader className="shrink-0 items-start gap-2 border-b bg-emerald-50/60 p-4 pr-12 text-left sm:px-7 sm:py-5 dark:bg-emerald-950/30">
+          <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2">
+            <DialogTitle className="min-w-0 break-words text-xl font-bold tracking-tight sm:text-2xl">{atual.titulo}</DialogTitle>
+            <StatusBadge status={atual.status} />
           </div>
-          <div className="flex items-center gap-2">
-            <StatusBadge status={detalhe?.campanha?.status || campanha.status} />
-            <button onClick={onClose} className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+          <DialogDescription>
+            Criada em {formatDateTimeBR(atual.criado_em)}{atual.criado_por && " por " + atual.criado_por}
+            {atual.status === "agendada" && atual.agendado_para && (
+              <span className="mt-1 block font-medium text-foreground">Agendada para {formatDateTimeBR(atual.agendado_para)}</span>
+            )}
+          </DialogDescription>
+        </DialogHeader>
 
-        {loading ? (
-          <div className="flex-1 flex items-center justify-center py-16">
-            <Loader2 className="w-6 h-6 animate-spin text-emerald-500" />
-          </div>
-        ) : (
-          <div className="flex-1 overflow-y-auto p-5 space-y-4">
-            {/* Estatísticas */}
-            <div className="grid grid-cols-3 gap-3">
-              {[
-                { label: "Total", value: detalhe?.campanha?.total_clientes, color: "text-zinc-900 dark:text-zinc-100" },
-                { label: "Enviados", value: detalhe?.campanha?.enviados, color: "text-emerald-600 dark:text-emerald-400" },
-                { label: "Falhas", value: detalhe?.campanha?.falhas, color: "text-red-600 dark:text-red-400" },
-              ].map(s => (
-                <div key={s.label} className="bg-zinc-50 dark:bg-zinc-950 rounded-xl p-3 text-center border border-zinc-200 dark:border-zinc-800">
-                  <div className={`text-2xl font-bold ${s.color}`}>{s.value ?? 0}</div>
-                  <div className="text-xs text-zinc-500 mt-0.5">{s.label}</div>
-                </div>
-              ))}
+        <div className="min-h-0 flex-1 overflow-y-auto bg-zinc-50/70 px-4 py-4 sm:px-7 sm:py-6 dark:bg-zinc-950/40">
+          {erro && <p role="alert" className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800 dark:bg-red-950/50 dark:text-red-200">Erro ao carregar detalhes da campanha.</p>}
+          {loading && !detalhe ? (
+            <div role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+              <Loader2 className="size-5 animate-spin" /> Carregando detalhes…
             </div>
-
-            {/* Mensagem e Mídia */}
-            <div>
-              <Label className="text-xs font-semibold mb-1.5 block">Conteúdo enviado</Label>
-              <div className="bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 text-sm text-zinc-700 dark:text-zinc-300 font-mono leading-relaxed overflow-hidden">
-                {detalhe?.campanha?.midia_base64 && (
-                  <div className="mb-3 rounded-lg overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
-                    <img 
-                      src={detalhe.campanha.midia_base64} 
-                      alt="Anexo da campanha" 
-                      className="w-full max-h-48 object-contain bg-black/5" 
-                    />
-                    {detalhe.campanha.midia_nome && (
-                      <div className="px-3 py-1.5 text-[10px] text-zinc-500 bg-zinc-100 dark:bg-zinc-900 border-t border-zinc-200 dark:border-zinc-800 truncate">
-                        📎 {detalhe.campanha.midia_nome}
+          ) : detalhe && (
+            <>
+              <section aria-label="Progresso da campanha" className="mb-5">
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                  {estatisticas.map(({ label, valor, icon: Icon, estilo }) => (
+                    <div key={label} className="min-w-0 rounded-xl border bg-background p-2.5 sm:p-4">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <Icon aria-hidden="true" className={"size-4 sm:size-5 " + estilo} />
+                        <span className={"text-xl font-bold tabular-nums sm:text-2xl " + estilo}>{valor}</span>
                       </div>
-                    )}
+                      <div className="mt-1 break-words text-xs text-muted-foreground sm:text-sm">{label}</div>
+                    </div>
+                  ))}
+                </div>
+                {total > 0 && (
+                  <div className="mt-3 space-y-1.5">
+                    <p className="text-xs font-medium text-muted-foreground">{processados} de {total} processados</p>
+                    <div role="progressbar" aria-label="Envios processados" aria-valuemin={0} aria-valuemax={total}
+                      aria-valuenow={Math.min(processados, total)} className="flex h-2 overflow-hidden rounded-full bg-muted">
+                      <div className="bg-emerald-600 dark:bg-emerald-400" style={{ width: (enviados / total) * 100 + "%" }} />
+                      <div className="bg-red-500" style={{ width: (falhas / total) * 100 + "%" }} />
+                    </div>
                   </div>
                 )}
-                <div className="whitespace-pre-wrap max-h-32 overflow-y-auto pr-2">
-                  {detalhe?.campanha?.mensagem}
-                </div>
-              </div>
-            </div>
+              </section>
 
-            {/* Lista de envios */}
-            {detalhe?.envios?.length > 0 && (
-              <div>
-                <Label className="text-xs font-semibold mb-1.5 block">Envios por cliente</Label>
-                <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
-                  <div className="max-h-48 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800">
-                    {detalhe.envios.map(e => (
-                      <div key={e.id} className="flex items-center gap-3 px-3 py-2">
-                        <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">{e.cliente_nome || "—"}</div>
-                          <div className="text-xs text-zinc-500">{e.telefone}</div>
-                        </div>
-                        <div className="shrink-0">
-                          {e.status === "enviado"
-                            ? <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Enviado</span>
-                            : e.status === "falhou"
-                              ? <span className="text-xs text-red-600 dark:text-red-400 font-semibold flex items-center gap-1" title={e.erro}><XCircle className="w-3 h-3" /> Falhou</span>
-                              : <span className="text-xs text-zinc-400 flex items-center gap-1"><Clock className="w-3 h-3" /> Pendente</span>
-                          }
-                        </div>
-                      </div>
-                    ))}
+              <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                <section className="min-w-0 rounded-xl border bg-background p-4 sm:p-5">
+                  <h3 className="mb-3 flex items-center gap-2 text-base font-semibold"><MessageSquare className="size-4 text-emerald-700 dark:text-emerald-300" /> Mensagem da campanha</h3>
+                  {atual.midia_base64 && (
+                    <figure className="mb-3 overflow-hidden rounded-lg border bg-muted/40">
+                      <img src={atual.midia_base64} alt="Anexo da campanha" className="max-h-64 w-full object-contain" />
+                      {atual.midia_nome && <figcaption className="break-words border-t px-3 py-2 text-xs text-muted-foreground">{atual.midia_nome}</figcaption>}
+                    </figure>
+                  )}
+                  <p className="min-h-20 whitespace-pre-wrap break-words rounded-lg bg-muted/60 px-3 py-3 text-sm leading-relaxed">{atual.mensagem}</p>
+                </section>
+
+                <section className="min-w-0 rounded-xl border bg-background">
+                  <div className="space-y-3 border-b p-4 sm:p-5">
+                    <h3 className="flex items-center gap-2 text-base font-semibold"><Users className="size-4 text-emerald-700 dark:text-emerald-300" /> Envios por cliente</h3>
+                    <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                      <Input aria-label="Buscar por nome ou telefone" placeholder="Buscar por nome ou telefone"
+                        value={busca} onChange={e => { setBusca(e.target.value); setLimite(30); }} />
+                      <select aria-label="Filtrar envios por status" value={filtro}
+                        onChange={e => { setFiltro(e.target.value); setLimite(30); }}
+                        className="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+                        <option value="">Todos os status</option>
+                        {Object.entries(STATUS_ENVIO).filter(([status]) => status !== "cancelado" || atual.status === "cancelada")
+                          .map(([status, { label }]) => <option key={status} value={status}>{label}</option>)}
+                      </select>
+                    </div>
                   </div>
-                </div>
+                  {envios.length === 0 ? (
+                    <p className="px-4 py-6 text-center text-sm text-muted-foreground">{busca || filtro ? "Nenhum envio corresponde à busca." : "Nenhum envio registrado."}</p>
+                  ) : (
+                    <ul className="divide-y">
+                      {envios.slice(0, limite).map(envio => {
+                        const { label, icon: Icon, className } = STATUS_ENVIO[statusEnvio(envio, atual)] || STATUS_ENVIO.pendente;
+                        return (
+                          <li key={envio.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-3 sm:px-5">
+                            <div className="min-w-0 flex-1">
+                              <p className="break-words text-sm font-semibold">{envio.cliente_nome || "Cliente"}</p>
+                              <p className="mt-0.5 text-xs text-muted-foreground">{envio.telefone}</p>
+                              {envio.erro && <p className="mt-1 break-words text-xs text-red-700 dark:text-red-300">{envio.erro}</p>}
+                              {envio.mensagem_enviada && (
+                                <details className="mt-1.5 text-xs text-muted-foreground">
+                                  <summary className="cursor-pointer font-medium text-foreground">Ver mensagem da tentativa</summary>
+                                  <p className="mt-1 whitespace-pre-wrap break-words">{envio.mensagem_enviada}</p>
+                                </details>
+                              )}
+                            </div>
+                            <span className={"inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium " + className}>
+                              <Icon aria-hidden="true" className="size-3 shrink-0" /> {label}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {envios.length > limite && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted-foreground sm:px-5">
+                      <span>{limite} de {envios.length} exibidos</span>
+                      <Button variant="outline" size="sm" onClick={() => setLimite(n => n + 30)}>Mostrar mais</Button>
+                    </div>
+                  )}
+                </section>
               </div>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+            </>
+          )}
+        </div>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t bg-background px-4 py-3 sm:px-7">
+          <Button variant="outline" disabled={loading} onClick={() => setAtualizacao(n => n + 1)}><RefreshCw /> Atualizar</Button>
+          <Button onClick={onClose}>Fechar</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 // ─── Componente Principal ─────────────────────────────────────────────────────
 
+function CampoMensagemCampanha({ id, value, onChange, ...props }) {
+  const campo = useRef(null);
+  const variavel = "{nome}";
+
+  function inserirNome() {
+    const { selectionStart, selectionEnd } = campo.current;
+    const cursor = selectionStart + variavel.length;
+    onChange(value.slice(0, selectionStart) + variavel + value.slice(selectionEnd));
+    requestAnimationFrame(() => {
+      campo.current?.focus();
+      campo.current?.setSelectionRange(cursor, cursor);
+    });
+  }
+
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>Mensagem</Label>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 dark:border-emerald-800 dark:bg-emerald-950/40">
+        <Button type="button" size="sm" onClick={inserirNome} className="h-9 bg-emerald-700 text-white hover:bg-emerald-800">
+          <Plus aria-hidden="true" /> Inserir <code className="font-mono font-bold">{variavel}</code>
+        </Button>
+        <p id={id + "-personalizacao"} className="text-sm text-emerald-900 dark:text-emerald-200">
+          Cada cliente verá o próprio nome na mensagem.
+        </p>
+      </div>
+      <Textarea
+        {...props}
+        ref={campo}
+        id={id}
+        aria-describedby={id + "-personalizacao"}
+        value={value}
+        onChange={e => onChange(e.target.value)}
+      />
+    </div>
+  );
+}
+
+function DestinatariosEdicao({ envios, clientes, alteracoes, onChange, disabled }) {
+  const [busca, setBusca] = useState("");
+  const [limite, setLimite] = useState(30);
+  const pendentes = envios.filter(envio => envio.status === "pendente");
+  const selecionados = pendentes.length - alteracoes.remover.length + alteracoes.adicionar.length;
+  const opcoes = [
+    ...pendentes.map(envio => ({ id: envio.id, nome: envio.cliente_nome, telefone: envio.telefone, pendente: true })),
+    ...[...clientes].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+  ];
+  const termo = busca.trim().toLocaleLowerCase("pt-BR");
+  const filtradas = opcoes.filter(cliente =>
+    cliente.nome?.toLocaleLowerCase("pt-BR").includes(termo) || cliente.telefone.includes(termo)
+  );
+
+  function alternar(cliente) {
+    const acao = cliente.pendente ? "remover" : "adicionar";
+    onChange(atual => ({
+      ...atual,
+      [acao]: atual[acao].includes(cliente.id)
+        ? atual[acao].filter(id => id !== cliente.id)
+        : [...atual[acao], cliente.id]
+    }));
+  }
+
+  return (
+    <fieldset disabled={disabled} className="space-y-2 rounded-xl border p-3">
+      <legend className="px-1 text-sm font-semibold">Destinatários da campanha</legend>
+      <div className="flex flex-wrap justify-between gap-1 text-sm text-muted-foreground">
+        <span>{selecionados} para enviar</span>
+        {envios.length > pendentes.length && <span>{envios.length - pendentes.length} já iniciados ou processados</span>}
+      </div>
+      <Input
+        aria-label="Buscar destinatários por nome ou telefone"
+        placeholder="Buscar por nome ou telefone"
+        value={busca}
+        onChange={e => { setBusca(e.target.value); setLimite(30); }}
+      />
+      <div className="max-h-48 divide-y overflow-y-auto rounded-lg border">
+        {filtradas.slice(0, limite).map(cliente => (
+          <label key={(cliente.pendente ? "envio-" : "cliente-") + cliente.id}
+            className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted">
+            <input
+              type="checkbox"
+              className="accent-emerald-600"
+              checked={cliente.pendente ? !alteracoes.remover.includes(cliente.id) : alteracoes.adicionar.includes(cliente.id)}
+              onChange={() => alternar(cliente)}
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-sm font-medium">{cliente.nome || "Cliente"}</span>
+              <span className="block text-xs text-muted-foreground">{cliente.telefone}</span>
+            </span>
+          </label>
+        ))}
+        {!filtradas.length && <p className="p-3 text-sm text-muted-foreground">Nenhuma cliente encontrada.</p>}
+        {filtradas.length > limite && (
+          <Button type="button" variant="ghost" className="w-full" onClick={() => setLimite(n => n + 30)}>Mostrar mais clientes</Button>
+        )}
+      </div>
+    </fieldset>
+  );
+}
+
+function EditarCampanhaDialog({ campanha, envios, clientes, onClose, onSaved }) {
+  const [titulo, setTitulo] = useState(campanha.titulo);
+  const [mensagem, setMensagem] = useState(campanha.mensagem);
+  const [agendamento, setAgendamento] = useState(() => formatDateTimeBR(campanha.agendado_para, true));
+  const [midia, setMidia] = useState({
+    midia_base64: campanha.midia_base64,
+    midia_nome: campanha.midia_nome,
+    midia_tipo: campanha.midia_tipo
+  });
+  const [lendo, setLendo] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [destinatarios, setDestinatarios] = useState({ adicionar: [], remover: [] });
+  const podeReagendar = campanha.status === "agendada" || new Date(campanha.agendado_para) > new Date();
+
+  async function salvar(event) {
+    event.preventDefault();
+    if (salvando || lendo) return;
+    setSalvando(true);
+    try {
+      const { data } = await http.patch('/whatsapp/campanhas/' + campanha.id, {
+        titulo,
+        mensagem,
+        ...((destinatarios.adicionar.length > 0 || destinatarios.remover.length > 0) && { destinatarios }),
+        ...(midia.midia_base64 !== campanha.midia_base64 && midia),
+        ...(podeReagendar && agendamento !== formatDateTimeBR(campanha.agendado_para, true)
+          && { agendado_para: agendamento })
+      });
+      onSaved(data);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || "Erro ao salvar a campanha");
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  function trocarImagem(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !validarImagem(file)) return;
+    const reader = new FileReader();
+    setLendo(true);
+    reader.onload = () => setMidia({
+      midia_base64: reader.result,
+      midia_nome: file.name,
+      midia_tipo: file.type
+    });
+    reader.onerror = () => toast.error("Erro ao ler a imagem.");
+    reader.onloadend = () => setLendo(false);
+    reader.readAsDataURL(file);
+  }
+
+  return (
+    <Dialog open onOpenChange={open => { if (!open && !salvando) onClose(); }}>
+      <DialogContent className="w-[calc(100%-1rem)] max-w-3xl max-h-[94dvh] overflow-y-auto rounded-xl p-4 sm:w-[calc(100%-3rem)] sm:p-6">
+        <DialogHeader className="pr-6 text-left">
+          <DialogTitle>Editar campanha</DialogTitle>
+          <DialogDescription>O conteúdo atualizado será usado nos envios pendentes.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={salvar} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="editar-campanha-titulo">Título interno</Label>
+            <Input id="editar-campanha-titulo" value={titulo} maxLength={255} onChange={e => setTitulo(e.target.value)} />
+          </div>
+          <DestinatariosEdicao envios={envios} clientes={clientes} alteracoes={destinatarios} onChange={setDestinatarios} disabled={salvando} />
+          <CampoMensagemCampanha id="editar-campanha-mensagem" rows={8} required value={mensagem} onChange={setMensagem} />
+          {podeReagendar && (
+            <div className="space-y-1.5">
+              <Label htmlFor="editar-campanha-agendamento">Data e hora (Recife)</Label>
+              <Input id="editar-campanha-agendamento" type="datetime-local" required value={agendamento} onChange={e => setAgendamento(e.target.value)} />
+            </div>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="editar-campanha-imagem">Imagem</Label>
+            {midia.midia_base64 && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-sm">{midia.midia_nome || "Imagem anexada"}</span>
+                <Button type="button" variant="ghost" size="sm" disabled={lendo} onClick={() => setMidia({ midia_base64: null })}>Remover</Button>
+              </div>
+            )}
+            <Input id="editar-campanha-imagem" type="file" accept="image/*" disabled={lendo} onChange={trocarImagem} />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={salvando} onClick={onClose}>Fechar</Button>
+            <Button type="submit" className="bg-emerald-600 text-white hover:bg-emerald-700" disabled={salvando || lendo || !mensagem.trim()}>
+              {salvando ? "Salvando…" : "Salvar alterações"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function validarImagem(file) {
+  if (!file.type.startsWith("image/")) {
+    toast.error("Por favor, selecione uma imagem.");
+    return false;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    toast.error("A imagem deve ter no máximo 5MB.");
+    return false;
+  }
+  return true;
+}
+
 export default function WhatsappMassMessage() {
   const navigate = useNavigate();
+  const location = useLocation();
 
   // Form
   const [titulo, setTitulo] = useState("Mensagem em Massa");
@@ -179,7 +449,7 @@ export default function WhatsappMassMessage() {
   const [dataAgendamento, setDataAgendamento] = useState(() => {
     const d = new Date();
     d.setMinutes(d.getMinutes() + 30);
-    return toLocalInputValue(d);
+    return formatDateTimeBR(d, true);
   });
 
   // Mídia
@@ -192,7 +462,8 @@ export default function WhatsappMassMessage() {
   const [filtroCliente, setFiltroCliente] = useState("");
   const [selectedIds, setSelectedIds] = useState([]);
   const [clientPage, setClientPage] = useState(1);
-  const [filtrarPeriodo, setFiltrarPeriodo] = useState(false);
+  const [filtroAtendimento, setFiltroAtendimento] = useState("");
+  const filtrarPeriodo = Boolean(filtroAtendimento);
   const [dataInicial, setDataInicial] = useState("");
   const [dataFinal, setDataFinal] = useState("");
   const periodoValido = Boolean(dataInicial && dataFinal && dataInicial <= dataFinal);
@@ -201,6 +472,15 @@ export default function WhatsappMassMessage() {
   // Campanhas
   const [campanhas, setCampanhas] = useState([]);
   const [loadingCampanhas, setLoadingCampanhas] = useState(true);
+  const [aba, setAba] = useState("campanhas");
+  const [filtroStatus, setFiltroStatus] = useState("");
+  const [paginaCampanhas, setPaginaCampanhas] = useState(1);
+  const [paginasCampanhas, setPaginasCampanhas] = useState(0);
+  const [erroCampanhas, setErroCampanhas] = useState(false);
+  const [acaoCampanha, setAcaoCampanha] = useState(null);
+  const [campanhaEdicao, setCampanhaEdicao] = useState(null);
+  const [campanhaParaCancelar, setCampanhaParaCancelar] = useState(null);
+  const buscaCampanhas = useRef(0);
   const [sending, setSending] = useState(false);
 
   // Modal
@@ -221,10 +501,10 @@ export default function WhatsappMassMessage() {
     const controller = new AbortController();
     const requisicao = filtrarPeriodo
       ? http.get("/whatsapp/campanhas/destinatarios-periodo", {
-        params: { data_inicial: dataInicial, data_final: dataFinal },
+        params: { filtro: filtroAtendimento, data_inicial: dataInicial, data_final: dataFinal },
         signal: controller.signal
       })
-      : http.get("/clientes", { params: { resumo: "contato" }, signal: controller.signal });
+      : http.get("/whatsapp/campanhas/destinatarios", { signal: controller.signal });
 
     requisicao.then(res => {
       if (controller.signal.aborted) return;
@@ -238,7 +518,7 @@ export default function WhatsappMassMessage() {
     });
 
     return () => controller.abort();
-  }, [filtrarPeriodo, dataInicial, dataFinal, periodoValido]);
+  }, [filtroAtendimento, filtrarPeriodo, dataInicial, dataFinal, periodoValido]);
 
   const limparDestinatarios = (carregar) => {
     setClientes([]);
@@ -249,17 +529,24 @@ export default function WhatsappMassMessage() {
   };
 
   // ── Carregar campanhas ─────────────────────────────────────────────────────
-  const loadCampanhas = useCallback(async () => {
-    setLoadingCampanhas(true);
+  const loadCampanhas = useCallback(async (silencioso = false) => {
+    const busca = ++buscaCampanhas.current;
+    if (!silencioso) setLoadingCampanhas(true);
     try {
-      const res = await http.get("/whatsapp/campanhas");
-      setCampanhas(res.data?.data || []);
+      const { data } = await http.get("/whatsapp/campanhas", {
+        params: { resumo: "1", page: paginaCampanhas, status: filtroStatus || undefined }
+      });
+      if (busca !== buscaCampanhas.current) return;
+      setCampanhas(data.data);
+      setPaginasCampanhas(data.pages);
+      setErroCampanhas(false);
+      if (paginaCampanhas > Math.max(1, data.pages)) setPaginaCampanhas(Math.max(1, data.pages));
     } catch {
-      // silencioso — tabela pode não existir ainda
+      if (busca === buscaCampanhas.current) setErroCampanhas(true);
     } finally {
-      setLoadingCampanhas(false);
+      if (busca === buscaCampanhas.current) setLoadingCampanhas(false);
     }
-  }, []);
+  }, [paginaCampanhas, filtroStatus]);
 
   // ── Carregar configuração do intervalo inteligente ────────────────────────
   const loadConfig = useCallback(async () => {
@@ -289,24 +576,23 @@ export default function WhatsappMassMessage() {
   }, []);
 
   useEffect(() => {
-    loadCampanhas();
     loadConfig();
-  }, [loadCampanhas, loadConfig]);
+  }, [loadConfig]);
+
+  useEffect(() => {
+    if (aba !== "campanhas") return;
+    loadCampanhas();
+    const timer = setInterval(() => loadCampanhas(true), 5000);
+    return () => {
+      clearInterval(timer);
+      buscaCampanhas.current++;
+    };
+  }, [aba, loadCampanhas]);
 
   // ── Mídia ────────────────────────────────────────────────────────────────
   const handleMediaUpload = (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith("image/")) {
-      toast.error("Por favor, selecione uma imagem.");
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("A imagem deve ter no máximo 5MB.");
-      return;
-    }
+    if (!file || !validarImagem(file)) return;
 
     setMidiaFile(file);
     const reader = new FileReader();
@@ -336,16 +622,42 @@ export default function WhatsappMassMessage() {
   const totalClientPages = Math.max(1, Math.ceil(clientesFiltrados.length / CLIENTS_PER_PAGE));
   const clientesPaginados = clientesFiltrados.slice((clientPage - 1) * CLIENTS_PER_PAGE, clientPage * CLIENTS_PER_PAGE);
 
-  // ── Cancelar campanha ─────────────────────────────────────────────────────
-  const handleCancelar = async (campanha) => {
+  async function handleAcao(campanha, acao) {
+    if (acaoCampanha !== null) return;
+    setAcaoCampanha(campanha.id);
     try {
-      await http.post(`/whatsapp/campanhas/${campanha.id}/cancelar`);
-      toast.success("Campanha cancelada com sucesso!");
-      loadCampanhas();
-    } catch (e) {
-      toast.error(e.response?.data?.detail || "Erro ao cancelar campanha");
+      const { data } = await http.post("/whatsapp/campanhas/" + campanha.id + "/" + acao);
+      setCampanhas(atuais => atuais.map(c => c.id === data.id ? { ...c, status: data.status } : c));
+      toast.success({
+        cancelar: "Campanha cancelada.",
+        pausar: campanha.status === "agendada" ? "Agendamento pausado." : "Campanha pausada. Um envio já em processamento pode ser concluído.",
+        retomar: data.status === "agendada" ? "Campanha retomada no horário agendado." : "Campanha retomada."
+      }[acao]);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || "Erro ao atualizar a campanha");
+    } finally {
+      setAcaoCampanha(null);
+      loadCampanhas(true);
     }
-  };
+  }
+
+  async function abrirEdicao(campanha) {
+    if (acaoCampanha !== null) return;
+    setAcaoCampanha(campanha.id);
+    try {
+      const { data } = await http.get("/whatsapp/campanhas/" + campanha.id, { params: { edicao: "1" } });
+      if (["agendada", "pausada"].includes(data.campanha.status)) {
+        setCampanhaEdicao(data);
+      } else {
+        toast.error("A campanha mudou de status. Atualize e tente novamente.");
+        loadCampanhas(true);
+      }
+    } catch {
+      toast.error("Erro ao carregar campanha.");
+    } finally {
+      setAcaoCampanha(null);
+    }
+  }
 
   // ── Seleção Individual de Clientes ─────────────────────────────────────────
   const toggleClientSelection = (id) => {
@@ -379,6 +691,10 @@ export default function WhatsappMassMessage() {
       toast.error("Selecione pelo menos um cliente para enviar.");
       return;
     }
+    if (modoEnvio === "agendado" && dataAgendamento <= formatDateTimeBR(new Date(), true)) {
+      toast.error("Informe uma data e hora futuras (Recife).");
+      return;
+    }
     setConfirmando(true);
   };
 
@@ -395,21 +711,23 @@ export default function WhatsappMassMessage() {
         midia_tipo: midiaFile?.type,
         cliente_ids: selectedIds,
         ...(filtrarPeriodo && {
-          periodo_atendimento: { data_inicial: dataInicial, data_final: dataFinal }
+          periodo_atendimento: { filtro: filtroAtendimento, data_inicial: dataInicial, data_final: dataFinal }
         })
       };
       const { data: campanha } = await http.post("/whatsapp/campanhas", payload);
       if (modoEnvio === "agora") {
         toast.success(`Envio iniciado para ${campanha.total_clientes} cliente(s)! Acompanhe o progresso no histórico.`);
       } else {
-        toast.success(`Campanha agendada com sucesso para ${formatDateTimeBR(dataAgendamento)}!`);
+        toast.success(`Campanha agendada para ${formatDateTimeBR(campanha.agendado_para)}.`);
       }
       setMensagem("");
       setTitulo("Mensagem em Massa");
       setMidiaFile(null);
       setMidiaBase64(null);
       setSelectedIds(clientes.map(c => c.id)); // Reset selection to all
-      setTimeout(loadCampanhas, 1500);
+      setFiltroStatus("");
+      setPaginaCampanhas(1);
+      setAba("campanhas");
     } catch (e) {
       toast.error(e.response?.data?.detail || "Erro ao criar campanha");
     } finally {
@@ -419,7 +737,7 @@ export default function WhatsappMassMessage() {
 
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
-    <div className="p-4 md:p-6 lg:p-8 fade-in min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200">
+    <div className="fade-in min-h-screen bg-zinc-50 p-4 text-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 sm:p-6 lg:p-8">
 
       {/* Modal detalhe */}
       {campanhaDetalhe && (
@@ -428,6 +746,39 @@ export default function WhatsappMassMessage() {
           onClose={() => setCampanhaDetalhe(null)}
         />
       )}
+
+      {campanhaEdicao && (
+        <EditarCampanhaDialog
+          {...campanhaEdicao}
+          onClose={() => setCampanhaEdicao(null)}
+          onSaved={() => {
+            setCampanhaEdicao(null);
+            toast.success("Campanha atualizada.");
+            loadCampanhas(true);
+          }}
+        />
+      )}
+
+      <AlertDialog open={Boolean(campanhaParaCancelar)} onOpenChange={open => { if (!open) setCampanhaParaCancelar(null); }}>
+        <AlertDialogContent className="w-[calc(100%-2rem)] rounded-xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancelar campanha?</AlertDialogTitle>
+            <AlertDialogDescription className="break-words">
+              A campanha <strong>{campanhaParaCancelar?.titulo}</strong> será cancelada. Essa ação é definitiva.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={acaoCampanha !== null}
+              onClick={() => { if (campanhaParaCancelar) handleAcao(campanhaParaCancelar, "cancelar"); }}
+            >
+              Confirmar cancelamento
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Modal confirmação */}
       {confirmando && (
@@ -451,7 +802,7 @@ export default function WhatsappMassMessage() {
               <div className="flex items-center gap-2">
                 {modoEnvio === "agora"
                   ? <><Send className="w-4 h-4 text-emerald-500" /><span>Envio <strong>inteligente</strong> em background</span></>
-                  : <><Clock className="w-4 h-4 text-blue-500" /><span>Agendado para <strong>{formatDateTimeBR(dataAgendamento)}</strong></span></>
+                  : <><Clock className="w-4 h-4 text-blue-500" /><span>Agendado para <strong>{formatarHorarioAgendado(dataAgendamento)}</strong> (Recife)</span></>
                 }
               </div>
               <div className="flex items-center gap-2">
@@ -478,24 +829,153 @@ export default function WhatsappMassMessage() {
         </div>
       )}
 
-      {/* Back button */}
-      <Button
-        variant="ghost"
-        onClick={() => navigate("/configuracoes/whatsapp")}
-        className="mb-4 text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
-      >
-        <ArrowLeft className="w-4 h-4 mr-1" /> Voltar
-      </Button>
+      <header className="mx-auto mb-6 max-w-[100rem] overflow-hidden rounded-2xl border border-emerald-900/10 bg-gradient-to-br from-emerald-50 via-white to-white dark:border-emerald-900/60 dark:from-emerald-950/60 dark:via-zinc-900 dark:to-zinc-900">
+        <div className="px-4 py-4 sm:px-6 sm:py-5">
+          <Button variant="ghost" size="sm"
+            onClick={() => location.state?.abertaPeloMenu ? navigate(-1) : navigate("/", { replace: true })}
+            className="-ml-2 mb-3 text-zinc-600 dark:text-zinc-300">
+            <ArrowLeft /> Voltar
+          </Button>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-white dark:bg-emerald-300 dark:text-emerald-950 sm:size-13">
+                <Megaphone aria-hidden="true" className="size-5 sm:size-6" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">WhatsApp</p>
+                <h1 className="text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50 sm:text-3xl">Mensagem em massa</h1>
+              </div>
+            </div>
+            {aba === "campanhas" && (
+              <Button onClick={() => setAba("nova")}
+                className="h-10 w-full rounded-lg bg-emerald-800 px-4 text-white hover:bg-emerald-900 dark:bg-emerald-300 dark:text-emerald-950 dark:hover:bg-emerald-200 sm:w-auto">
+                <Plus /> Nova campanha
+              </Button>
+            )}
+            {aba === "nova" && (
+              <Button variant="outline" onClick={() => setAba("campanhas")} className="h-10 w-full rounded-lg sm:w-auto">
+                <ArrowLeft /> Voltar às campanhas
+              </Button>
+            )}
+          </div>
+        </div>
+      </header>
 
-      <PageHeader
-        overline="WhatsApp"
-        title="Mensagem em Massa"
-      />
+      {aba === "campanhas" ? (
+        <Card className="mx-auto max-w-[100rem] min-w-0 overflow-hidden rounded-2xl border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+            <h2 className="text-lg font-bold tracking-tight text-zinc-950 dark:text-zinc-50">Campanhas</h2>
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <div className="relative min-w-0 flex-1">
+                <ListFilter aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <select
+                  aria-label="Filtrar campanhas por status"
+                  value={filtroStatus}
+                  onChange={e => { setFiltroStatus(e.target.value); setPaginaCampanhas(1); }}
+                  className="h-10 w-full rounded-lg border border-input bg-background pr-3 pl-9 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:min-w-44"
+                >
+                  <option value="">Todos os status</option>
+                  <option value="agendada">Agendadas</option>
+                  <option value="enviando">Em andamento</option>
+                  <option value="pausada">Pausadas</option>
+                  <option value="enviada">Concluídas</option>
+                  <option value="parcial">Concluídas com falhas</option>
+                  <option value="falhou">Com falha</option>
+                  <option value="cancelada">Canceladas</option>
+                </select>
+              </div>
+              <Button variant="outline" size="icon" className="size-10 shrink-0" onClick={() => loadCampanhas(false)} aria-label="Atualizar campanhas">
+                <RefreshCw className="w-4 h-4" />
+              </Button>
+            </div>
+          </div>
 
-      <div className="mt-6 max-w-7xl grid grid-cols-1 xl:grid-cols-3 gap-6">
+          {erroCampanhas && <p role="alert" className="px-4 pb-4 text-sm text-red-600 sm:px-6 dark:text-red-400">Erro ao carregar campanhas.</p>}
+          {loadingCampanhas ? (
+            <p role="status" className="py-8 text-center text-sm text-muted-foreground">Carregando campanhas…</p>
+          ) : campanhas.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">Nenhuma campanha encontrada.</p>
+          ) : (
+            <div className="border-t border-zinc-200 dark:border-zinc-800">
+              <div aria-hidden="true" className="hidden grid-cols-[minmax(0,1fr)_10.5rem_minmax(7rem,0.55fr)_25rem] items-center gap-4 bg-zinc-50 px-6 py-3 text-xs font-semibold text-zinc-600 xl:grid dark:bg-zinc-950/50 dark:text-zinc-300">
+                <span>Campanha</span>
+                <span>Status</span>
+                <span>Progresso</span>
+                <span>Ações</span>
+              </div>
+              <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                {campanhas.map(c => {
+                  const enviados = c.enviados || 0;
+                  const falhas = c.falhas || 0;
+                  const processados = enviados + falhas;
+                  const total = c.total_clientes || 0;
+                  const ocupado = acaoCampanha !== null;
+                  return (
+                    <article key={c.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 px-4 py-4 sm:px-6 xl:grid-cols-[minmax(0,1fr)_10.5rem_minmax(7rem,0.55fr)_25rem] xl:items-center xl:gap-4">
+                      <div className="min-w-0">
+                        <h3 className="break-words text-sm font-bold text-zinc-950 sm:text-base dark:text-zinc-100">{c.titulo}</h3>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {c.status === "agendada" ? "Agendada para " + formatDateTimeBR(c.agendado_para) : "Criada em " + formatDateTimeBR(c.criado_em)}
+                        </p>
+                      </div>
+                      <div className="max-w-[8.5rem] justify-self-end xl:max-w-none xl:justify-self-start">
+                        <StatusBadge status={c.status} />
+                      </div>
+                      <div className="col-span-full min-w-0 max-w-md space-y-1.5 xl:col-span-1 xl:max-w-none">
+                        <div className="flex flex-wrap justify-between gap-x-2 text-xs text-muted-foreground">
+                            <span><strong className="font-semibold text-zinc-900 tabular-nums dark:text-zinc-100">{enviados} / {total}</strong> enviados</span>
+                            {falhas > 0 && <span className="text-red-600 dark:text-red-400">{falhas} com falha</span>}
+                          </div>
+                        {total > 0 && (
+                          <div role="progressbar" aria-label="Envios processados" aria-valuemin={0} aria-valuemax={total} aria-valuenow={Math.min(processados, total)}
+                            className="flex h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                            <div className="bg-emerald-600 dark:bg-emerald-400" style={{ width: (enviados / total) * 100 + "%" }} />
+                            <div className="bg-red-500" style={{ width: (falhas / total) * 100 + "%" }} />
+                          </div>
+                        )}
+                      </div>
+                      <div className="col-span-full flex flex-wrap items-center gap-1.5 xl:col-span-1">
+                        {["agendada", "enviando"].includes(c.status) && (
+                          <Button
+                            disabled={ocupado}
+                            onClick={() => handleAcao(c, "pausar")}
+                            variant="outline"
+                            size="sm"
+                            className="h-9 border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100 hover:text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-950"
+                          >
+                            <Pause /> Pausar campanha
+                          </Button>
+                        )}
+                        {c.status === "pausada" && (
+                          <Button variant="outline" size="sm" className="h-9" disabled={ocupado} onClick={() => handleAcao(c, "retomar")}><Play /> Retomar campanha</Button>
+                        )}
+                        <Button variant="ghost" size="sm" className="h-9" onClick={() => setCampanhaDetalhe(c)}><Eye /> Detalhes</Button>
+                        {["pausada", "agendada"].includes(c.status) && (
+                          <Button variant="ghost" size="sm" className="h-9" disabled={ocupado} onClick={() => abrirEdicao(c)}><Pencil /> Editar</Button>
+                        )}
+                        {c.status === "agendada" && (
+                          <Button variant="ghost" size="sm" className="h-9 text-red-700 dark:text-red-400" disabled={ocupado} onClick={() => setCampanhaParaCancelar(c)}><X /> Cancelar</Button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {paginasCampanhas > 1 && (
+            <div className="flex items-center justify-end gap-2 border-t px-4 py-3 text-sm sm:px-6">
+              <Button variant="outline" size="icon" aria-label="Página anterior" disabled={paginaCampanhas <= 1} onClick={() => setPaginaCampanhas(p => p - 1)}><ChevronLeft /></Button>
+              <span>{paginaCampanhas} de {paginasCampanhas}</span>
+              <Button variant="outline" size="icon" aria-label="Próxima página" disabled={paginaCampanhas >= paginasCampanhas} onClick={() => setPaginaCampanhas(p => p + 1)}><ChevronRight /></Button>
+            </div>
+          )}
+        </Card>
+      ) : (
+      <div className="mx-auto grid max-w-[100rem] grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
 
         {/* ─── Coluna Esquerda: Composer ──────────────────────────────────── */}
-        <div className="xl:col-span-2 space-y-5">
+        <div className="min-w-0 space-y-5">
 
           {/* Título da Campanha */}
           <Card className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm">
@@ -553,10 +1033,10 @@ export default function WhatsappMassMessage() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
               {/* Textarea + variáveis */}
               <div className="space-y-3">
-                <Textarea
+                <CampoMensagemCampanha
                   id="mensagem-massa"
                   value={mensagem}
-                  onChange={e => setMensagem(e.target.value)}
+                  onChange={setMensagem}
                   placeholder="Escreva sua mensagem aqui..."
                   className="min-h-[180px] font-mono text-sm bg-zinc-50 border-zinc-200 dark:bg-zinc-950 dark:border-zinc-800 focus:bg-white resize-none"
                 />
@@ -566,25 +1046,6 @@ export default function WhatsappMassMessage() {
                   <span className={mensagem.length > 1000 ? "text-amber-500" : ""}>
                     {mensagem.length > 1000 ? "Mensagem longa" : ""}
                   </span>
-                </div>
-                {/* Variáveis */}
-                <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden">
-                  <div className="px-3 py-2 bg-zinc-100 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800">
-                    <span className="text-[11px] font-bold text-zinc-600 dark:text-zinc-400">Variáveis Disponíveis</span>
-                  </div>
-                  <div className="divide-y divide-zinc-100 dark:divide-zinc-800 text-xs">
-                    {[["{nome}", "Nome do cliente"]].map(([v, d]) => (
-                      <div
-                        key={v}
-                        className="grid grid-cols-3 px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-950/50 cursor-pointer transition-colors"
-                        onClick={() => setMensagem(m => m + v)}
-                        title="Clique para inserir"
-                      >
-                        <span className="font-mono text-emerald-600 dark:text-emerald-400 font-semibold">{v}</span>
-                        <span className="col-span-2 text-zinc-500">{d}</span>
-                      </div>
-                    ))}
-                  </div>
                 </div>
               </div>
 
@@ -672,13 +1133,13 @@ export default function WhatsappMassMessage() {
 
             {modoEnvio === "agendado" && (
               <div className="space-y-1.5 animate-in fade-in slide-in-from-top-2 duration-200">
-                <Label htmlFor="data-agendamento" className="text-xs">Data e hora do envio</Label>
+                <Label htmlFor="data-agendamento" className="text-xs">Data e hora do envio (Recife)</Label>
                 <input
                   id="data-agendamento"
                   type="datetime-local"
                   value={dataAgendamento}
                   onChange={e => setDataAgendamento(e.target.value)}
-                  min={toLocalInputValue(new Date())}
+                  min={formatDateTimeBR(new Date(), true)}
                   className="w-full h-10 px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500/50"
                 />
                 <p className="text-xs text-zinc-400">
@@ -777,26 +1238,10 @@ export default function WhatsappMassMessage() {
             )}
           </Card>
 
-          {/* Botão Enviar */}
-          <div className="flex justify-end gap-3">
-            <Button
-              onClick={handleSubmit}
-              disabled={sending || loadingClientes || !mensagem.trim() || selectedIds.length === 0}
-              className="bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white font-bold h-11 px-7 rounded-xl shadow-sm flex items-center gap-2 text-sm disabled:opacity-50"
-            >
-              {sending ? (
-                <><Loader2 className="w-4 h-4 animate-spin" /> Processando...</>
-              ) : modoEnvio === "agora" ? (
-                <><Send className="w-4 h-4" /> Enviar para {selectedIds.length} cliente{selectedIds.length !== 1 ? "s" : ""}</>
-              ) : (
-                <><Clock className="w-4 h-4" /> Agendar Envio</>
-              )}
-            </Button>
-          </div>
         </div>
 
-        {/* ─── Coluna Direita: Clientes + Histórico ───────────────────────── */}
-        <div className="space-y-5">
+        {/* ─── Coluna Direita: Clientes elegíveis ───────────────────────── */}
+        <div className="min-w-0 space-y-5">
 
           {/* Clientes elegíveis */}
           <Card className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm">
@@ -811,19 +1256,23 @@ export default function WhatsappMassMessage() {
             </div>
 
             <fieldset disabled={sending} className="mb-3 space-y-2">
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={filtrarPeriodo}
+              <div className="space-y-1">
+                <Label htmlFor="filtro-atendimento" className="text-xs">Filtrar por atendimento</Label>
+                <select
+                  id="filtro-atendimento"
+                  value={filtroAtendimento}
                   onChange={e => {
-                    const marcado = e.target.checked;
-                    limparDestinatarios(!marcado || periodoValido);
-                    setFiltrarPeriodo(marcado);
+                    const filtro = e.target.value;
+                    limparDestinatarios(!filtro || periodoValido);
+                    setFiltroAtendimento(filtro);
                   }}
-                  className="accent-emerald-600"
-                />
-                Clientes atendidas no período
-              </label>
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                >
+                  <option value="">Todas as clientes elegíveis</option>
+                  <option value="atendidas">Clientes atendidas no período</option>
+                  <option value="nao_atendidas">Clientes não atendidas no período</option>
+                </select>
+              </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label htmlFor="atendimento-data-inicial" className="text-xs">Data inicial</Label>
@@ -974,94 +1423,24 @@ export default function WhatsappMassMessage() {
             </div>
           </Card>
 
-          {/* Histórico de campanhas */}
-          <Card className="p-5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-sm">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-zinc-400" />
-                Campanhas Recentes
-              </h3>
-              <button
-                onClick={loadCampanhas}
-                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition"
-                title="Atualizar"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            {loadingCampanhas ? (
-              <div className="py-6 flex items-center justify-center">
-                <Loader2 className="w-5 h-5 animate-spin text-emerald-500" />
-              </div>
-            ) : campanhas.length === 0 ? (
-              <div className="py-8 text-center text-xs text-zinc-400 flex flex-col items-center gap-2">
-                <MessageSquare className="w-8 h-8 opacity-40" />
-                <span>Nenhuma campanha enviada ainda</span>
-              </div>
-            ) : (
-              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                {campanhas.map(c => (
-                  <div
-                    key={c.id}
-                    className="p-3 rounded-xl border border-zinc-100 dark:border-zinc-800 hover:border-zinc-200 dark:hover:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-950/30 transition-all group"
-                  >
-                    <div className="flex items-start justify-between gap-2 mb-1.5">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">{c.titulo}</p>
-                        <p className="text-[10px] text-zinc-400 mt-0.5">{formatDateTimeBR(c.criado_em)}</p>
-                      </div>
-                      <StatusBadge status={c.status} />
-                    </div>
-
-                    {/* Barra de progresso */}
-                    {c.total_clientes > 0 && (
-                      <div className="mt-2 mb-2">
-                        <div className="flex items-center justify-between text-[10px] text-zinc-400 mb-1">
-                          <span>{c.enviados}/{c.total_clientes} enviados</span>
-                          {c.falhas > 0 && <span className="text-red-500">{c.falhas} falhas</span>}
-                        </div>
-                        <div className="h-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-emerald-500 rounded-full transition-all"
-                            style={{ width: `${Math.round((c.enviados / c.total_clientes) * 100)}%` }}
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="flex items-center gap-1.5 mt-1">
-                      <button
-                        onClick={() => setCampanhaDetalhe(c)}
-                        className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 hover:underline font-medium"
-                      >
-                        <Eye className="w-3 h-3" /> Ver detalhe
-                      </button>
-                      {c.status === "agendada" && (
-                        <>
-                          <span className="text-zinc-300 dark:text-zinc-700">·</span>
-                          <button
-                            onClick={() => handleCancelar(c)}
-                            className="flex items-center gap-1 text-[11px] text-red-500 hover:underline font-medium"
-                          >
-                            <X className="w-3 h-3" /> Cancelar
-                          </button>
-                        </>
-                      )}
-                      {c.status === "agendada" && c.agendado_para && (
-                        <span className="ml-auto text-[10px] text-blue-500 dark:text-blue-400 font-medium flex items-center gap-1">
-                          <Clock className="w-3 h-3" /> {formatDateTimeBR(c.agendado_para)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Card>
         </div>
-
+          <div className="flex justify-end xl:col-span-2">
+            <Button
+              onClick={handleSubmit}
+              disabled={sending || loadingClientes || !mensagem.trim() || selectedIds.length === 0}
+              className="w-full bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white font-bold h-11 px-4 rounded-xl shadow-sm flex items-center gap-2 text-sm disabled:opacity-50 sm:w-auto"
+            >
+              {sending ? (
+                <><Loader2 className="w-4 h-4 animate-spin" /> Processando...</>
+              ) : modoEnvio === "agora" ? (
+                <><Send className="w-4 h-4" /> Enviar para {selectedIds.length} cliente{selectedIds.length !== 1 ? "s" : ""}</>
+              ) : (
+                <><Clock className="w-4 h-4" /> Agendar Envio</>
+              )}
+            </Button>
+          </div>
       </div>
+      )}
     </div>
   );
 }
