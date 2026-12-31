@@ -6,6 +6,7 @@ import { FotosEditor, FotosAtendimento } from '../components/AtendimentoFotos';
 import http from "../api";
 import { PageHeader, EmptyState } from "../components/Page";
 import { Button } from "../components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "../components/ui/avatar";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Textarea } from "../components/ui/textarea";
@@ -372,6 +373,14 @@ export default function Agenda() {
   const [serviceSearch, setServiceSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(null);
+  const clienteSelecionado = form?.cliente_id
+    ? clientes.find(c => c.id === form.cliente_id)
+    : undefined;
+  const palavrasNomeCliente = clienteSelecionado?.nome?.trim().split(/\s+/).filter(Boolean) ?? [];
+  const iniciaisCliente = [
+    palavrasNomeCliente[0],
+    palavrasNomeCliente.length > 1 ? palavrasNomeCliente.at(-1) : undefined
+  ].map(palavra => Array.from(palavra || "")[0] || "").join("").toLocaleUpperCase("pt-BR");
   const [initialAppointmentForm, setInitialAppointmentForm] = useState("");
   const appointmentSnapshotTaken = useRef(false);
   useEffect(() => {
@@ -2423,6 +2432,8 @@ export default function Agenda() {
                       searchPlaceholder="Pesquisar cliente pelo nome..."
                       triggerTestId="ag-cliente"
                       className="min-w-0 flex-1"
+                      wrapSelectedLabel
+                      wrapOptionLabels
                       options={clientes
                         .filter(c => c.id && c.id.trim())
                         .map(c => ({
@@ -2439,7 +2450,7 @@ export default function Agenda() {
                         setForm({ ...form, cliente_id: v });
                       }}
                     />
-                    <Button type="button" variant="outline" className="h-11 px-3 border-[#84A59D] text-[#3A4F4A] dark:text-[#C6E0D4] hover:bg-[#EAF0EE] dark:hover:bg-zinc-700 shrink-0" onClick={() => { setClientForm({ nome: "", telefone: "", email: "" }); setOpenNewClient(true); }} title="Cadastrar Novo Cliente">
+                    <Button type="button" variant="outline" className="h-11 px-3 border-[#84A59D] text-[#3A4F4A] dark:text-[#C6E0D4] hover:bg-[#EAF0EE] dark:hover:bg-zinc-700 shrink-0 self-start" onClick={() => { setClientForm({ nome: "", telefone: "", email: "" }); setOpenNewClient(true); }} title="Cadastrar Novo Cliente">
                       <Plus className="w-4 h-4" /><span className="ml-1">Cliente</span>
                     </Button>
                   </div>
@@ -2566,7 +2577,28 @@ export default function Agenda() {
                 <aside className="min-w-0 border-t lg:border-t-0 lg:border-l border-zinc-200 dark:border-zinc-800 bg-[#F7F9F5] dark:bg-zinc-950 px-5 sm:px-6 py-6">
                   <div className="lg:sticky lg:top-6 space-y-4">
                     <div><p className="text-[10px] uppercase tracking-[0.18em] text-[#648775] dark:text-[#B8D6C7] font-semibold">Tudo em um lugar</p><h3 className="font-semibold text-zinc-800 dark:text-zinc-100 mt-2">Resumo do atendimento</h3></div>
-                    <p className="font-semibold text-zinc-750 dark:text-zinc-200 break-words">{clientes.find(c => c.id === form.cliente_id)?.nome || "Selecione a cliente"}</p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      {clienteSelecionado && (
+                        <Avatar
+                          key={clienteSelecionado.id}
+                          aria-hidden="true"
+                          className="h-12 w-12 border border-[#DCE5DF] dark:border-zinc-700 sm:h-24 sm:w-24"
+                        >
+                          {clienteSelecionado.foto && (
+                            <AvatarImage src={clienteSelecionado.foto} alt="" className="object-cover" />
+                          )}
+                          <AvatarFallback className="bg-[#EAF0EE] text-lg font-semibold text-[#3A4F4A] dark:bg-zinc-800 dark:text-[#C6E0D4] sm:text-3xl">
+                            {iniciaisCliente || <User className="h-5 w-5 sm:h-8 sm:w-8" />}
+                          </AvatarFallback>
+                        </Avatar>
+                      )}
+                      <div className="min-w-0 break-words">
+                        <p className="font-semibold text-zinc-750 dark:text-zinc-200">{clienteSelecionado?.nome || "Selecione a cliente"}</p>
+                        {clienteSelecionado?.telefone && (
+                          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-300">{clienteSelecionado.telefone}</p>
+                        )}
+                      </div>
+                    </div>
                     <dl className="text-sm divide-y divide-zinc-200 dark:divide-zinc-800">
                       <div className="flex justify-between gap-3 py-3"><dt className="text-zinc-500 dark:text-zinc-300">Data</dt><dd className="font-medium">{formatAgendaDate(form.data_hora?.split("T")[0])}</dd></div>
                       <div className="flex justify-between gap-3 py-3"><dt className="text-zinc-500 dark:text-zinc-300">Início</dt><dd className="font-medium">{form.data_hora?.split("T")[1]?.slice(0, 5) || "—"}</dd></div>
